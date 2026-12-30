@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { captureEvent } from "@/lib/posthog";
 import { createBackfillShare } from "@/lib/createBackfillShare";
 
 /** Sends a Backfill Share of the user's own Sessions through an already-accepted Player Link. */
@@ -15,14 +16,18 @@ export async function POST(
 
   const { id } = await params;
 
-  // Captures the "backfill share created" event itself, once the Backfill Share exists.
-  const result = await createBackfillShare({
-    linkId: Number(id),
-    senderUserId: userId,
-    startedFrom: "accepted_link",
-  });
+  const linkId = Number(id);
+
+  const result = await createBackfillShare({ linkId, senderUserId: userId });
 
   if (result.ok) {
+    captureEvent(result.senderUsername, "backfill share created", {
+      link_id: linkId,
+      backfill_share_id: result.backfillShareId,
+      session_count: result.sessionCount,
+      started_from: "accepted_link",
+    });
+
     return NextResponse.json(
       { backfillShare: { id: result.backfillShareId }, sessionCount: result.sessionCount },
       { status: 201 },

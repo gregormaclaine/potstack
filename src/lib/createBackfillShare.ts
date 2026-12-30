@@ -1,14 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { createNotification } from "@/lib/createNotification";
-import { captureEvent } from "@/lib/posthog";
 import { retryOnConstraintConflict } from "@/lib/constraintConflict";
 import {
   backfillShareParties,
   eligibleBackfillShareCounts,
   eligibleForBackfillShare,
   type BackfillShareEntry,
-  type BackfillShareStartedFrom,
 } from "@/lib/backfillShare";
 
 type Db = Prisma.TransactionClient;
@@ -82,26 +80,31 @@ export async function countEligibleBackfillEntriesByPlayer(
 }
 
 export type CreateBackfillShareResult =
-  | { ok: true; backfillShareId: number; sessionCount: number }
+  | {
+      ok: true;
+      backfillShareId: number;
+      sessionCount: number;
+      /** For the handler to track the creation as the sender, who is not always the user making the request. */
+      senderUsername: string;
+    }
   | { ok: false; reason: "link_not_found" | "link_not_accepted" | "not_a_party" | "nothing_eligible" | "conflict" };
 
 interface CreateBackfillShareArgs {
   linkId: number;
   /** Whose Owned Sessions are Shared. Either side of the Player Link. */
   senderUserId: number;
-  startedFrom: BackfillShareStartedFrom;
 }
 
 /**
  * Creates a Backfill Share through an accepted Player Link from whatever is
  * eligible now: one Session Invite per eligible Session, then a single
- * Notification (and Push) to the recipient and the tracking event. Creates
- * nothing and tells nobody when nothing is eligible.
+ * Notification (and Push) to the recipient. Creates nothing and tells nobody
+ * when nothing is eligible. The route handler that called this captures the
+ * tracking event.
  */
 export async function createBackfillShare({
   linkId,
   senderUserId,
-  startedFrom,
 }: CreateBackfillShareArgs): Promise<CreateBackfillShareResult> {
   const [link, sender] = await Promise.all([
     prisma.playerLink.findUnique({
@@ -163,13 +166,5 @@ export async function createBackfillShare({
     },
   });
 
-  // Tracked as the sender, who is not always the user making the request.
-  captureEvent(sender.username, "backfill share created", {
-    link_id: linkId,
-    backfill_share_id: created.backfillShareId,
-    session_count: created.sessionCount,
-    started_from: startedFrom,
-  });
-
-  return { ok: true, ...created };
+  return { ok: true, ...created, senderUsername: sender.username };
 }
