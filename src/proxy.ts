@@ -1,0 +1,13 @@
+import NextAuth from "next-auth";
+import { authConfig } from "./auth.config";
+
+export default NextAuth(authConfig).auth;
+
+// The manifest, icons and service worker (/sw.js) must load without a session,
+// or the browser gets the login page when installing the app. The matcher has to
+// be a literal: Next analyses it statically at build time.
+export const config = {
+  matcher: [
+    "/((?!api/auth|_next/static|_next/image|favicon.ico|(?:manifest\\.webmanifest|sw\\.js|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|icon\\.svg)$).*)",
+  ],
+};
