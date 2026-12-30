@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/createNotification";
-import type { SessionWithPlayers } from "@/types";
+import type { NotificationData, SessionWithPlayers } from "@/types";
 
 export type SessionRow = {
   id: number;
@@ -138,5 +138,37 @@ export async function generateSessionInvites(
         },
       }),
     ),
+  );
+}
+
+/**
+ * Brings the session_invite_received Notifications of a Session up to date after
+ * an edit. A pending Session Invite survives the edit, and its Notification
+ * carries a copy of the date, location and result it was sent with.
+ */
+export async function refreshSessionInviteNotifications(sessionId: number): Promise<void> {
+  const notifications = await prisma.notification.findMany({
+    where: { type: "session_invite_received", sessionId, inviteId: { not: null } },
+    select: {
+      id: true,
+      session: { select: { date: true, location: true, user: { select: { username: true } } } },
+      invite: { select: { sessionPlayer: { select: { buyIn: true, cashOut: true, profit: true } } } },
+    },
+  });
+
+  await Promise.all(
+    notifications.map(({ id, session, invite }) => {
+      if (!session || !invite) return null;
+      const data: NotificationData = {
+        type: "session_invite_received",
+        inviterUsername: session.user.username,
+        sessionDate: session.date.toISOString(),
+        sessionLocation: session.location,
+        buyIn: invite.sessionPlayer.buyIn,
+        cashOut: invite.sessionPlayer.cashOut,
+        profit: invite.sessionPlayer.profit,
+      };
+      return prisma.notification.update({ where: { id }, data: { data } });
+    }),
   );
 }
