@@ -21,9 +21,11 @@ interface Props {
   initialPlayers: AcceptedSessionPlayer[];
   myPlayers: ComboboxPlayer[];
   creator: Creator;
+  /** False once the Shared Session's Player Link is deleted: a Player Equivalence needs a link to belong to. */
+  canMapPlayers: boolean;
 }
 
-export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPlayers, myPlayers, creator }: Props) {
+export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPlayers, myPlayers, creator, canMapPlayers }: Props) {
   const [players, setPlayers] = useServerState(initialPlayers);
   const [linkingId, setLinkingId] = useState<number | null>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<ComboboxPlayer | null>(null);
@@ -90,6 +92,9 @@ export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPl
           {linkIcon(tooltip)}
         </span>
       );
+    }
+    if (!canMapPlayers) {
+      return <span className="font-medium text-zinc-100">{p.fromPlayerName}</span>;
     }
     return (
       <span className="flex items-center gap-2">

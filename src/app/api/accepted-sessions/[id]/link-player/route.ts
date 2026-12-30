@@ -36,6 +36,16 @@ export async function POST(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  // A Player Equivalence belongs to a Player Link, so there is nowhere to record one
+  // once the link this Shared Session came through has been deleted.
+  const linkId = accepted.linkId;
+  if (linkId === null) {
+    return NextResponse.json(
+      { error: "You are no longer linked with the user who shared this session, so its players can't be mapped." },
+      { status: 409 }
+    );
+  }
+
   let toPlayerId = body.toPlayerId;
 
   if (!toPlayerId && body.newPlayerName) {
@@ -61,8 +71,8 @@ export async function POST(
   }
 
   await prisma.playerEquivalence.upsert({
-    where: { fromPlayerId_linkId: { fromPlayerId: body.fromPlayerId, linkId: accepted.linkId } },
-    create: { fromPlayerId: body.fromPlayerId, toPlayerId, linkId: accepted.linkId },
+    where: { fromPlayerId_linkId: { fromPlayerId: body.fromPlayerId, linkId } },
+    create: { fromPlayerId: body.fromPlayerId, toPlayerId, linkId },
     update: { toPlayerId },
   });
 
