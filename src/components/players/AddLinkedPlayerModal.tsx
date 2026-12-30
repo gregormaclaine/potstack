@@ -149,6 +149,9 @@ export default function AddLinkedPlayerModal({ onClose, onAdded }: Props) {
                   }
                 }}
                 autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 className="flex-1"
               />
               {selectedUser && (
@@ -205,6 +208,7 @@ export default function AddLinkedPlayerModal({ onClose, onAdded }: Props) {
             value={playerName}
             onChange={(e) => setPlayerName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && canSubmit) handleSubmit(); }}
+            enterKeyHint="done"
             disabled={!selectedUser}
           />
         </div>
