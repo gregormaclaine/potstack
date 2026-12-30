@@ -10,6 +10,7 @@ import ImpersonationBanner from "@/components/ImpersonationBanner";
 import { SettingsProvider, type CurrencyCode } from "@/contexts/SettingsContext";
 import NotificationLoader from "@/components/layout/NotificationLoader";
 import ForegroundRefresher from "@/components/layout/ForegroundRefresher";
+import PushDeviceSync from "@/components/layout/PushDeviceSync";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -75,6 +76,7 @@ export default async function RootLayout({
             <SettingsProvider initialSettings={initialSettings}>
               <NotificationLoader />
               <ForegroundRefresher />
+              <PushDeviceSync />
               <Navbar />
               <TopBar />
               {children}
