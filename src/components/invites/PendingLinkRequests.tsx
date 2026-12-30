@@ -146,7 +146,7 @@ export default function PendingLinkRequests({ initialRequests, myPlayers }: Pend
                 <select
                   value={selectedPlayerId}
                   onChange={(e) => { setSelectedPlayerId(e.target.value); setPickError(""); }}
-                  className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded border border-zinc-700 bg-zinc-800 px-3 py-2 text-base sm:text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 >
                   <option value="">Select a player…</option>
                   {myPlayers.map((p) => (
@@ -161,6 +161,7 @@ export default function PendingLinkRequests({ initialRequests, myPlayers }: Pend
                     onChange={(e) => { setNewPlayerName(e.target.value); setPickError(""); }}
                     onKeyDown={(e) => { if (e.key === "Enter") confirmAccept(req.id); }}
                     autoFocus
+                    enterKeyHint="done"
                   />
                 )}
                 {pickError && <p className="text-sm text-red-400">{pickError}</p>}

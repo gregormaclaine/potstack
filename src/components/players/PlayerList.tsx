@@ -11,6 +11,7 @@ import LinkPlayerModal from "@/components/players/LinkPlayerModal";
 import AddLinkedPlayerModal from "@/components/players/AddLinkedPlayerModal";
 import { formatDate } from "@/lib/formatters";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { useServerState } from "@/hooks/useServerState";
 import type { PlayerWithStats, PlayerGroup, PlayerLinkSummary } from "@/types";
 
 // Fixed colour palette for groups
@@ -46,8 +47,8 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
   const router = useRouter();
 
   // ── Player state ──────────────────────────────────────────────────────────
-  const [players, setPlayers] = useState(initialPlayers);
-  const [links, setLinks] = useState(initialLinks);
+  const [players, setPlayers] = useServerState(initialPlayers);
+  const [links, setLinks] = useServerState(initialLinks);
   const [linkingPlayer, setLinkingPlayer] = useState<PlayerWithStats | null>(null);
   const [showAddLinked, setShowAddLinked] = useState(false);
   const [search, setSearch] = useState("");
@@ -60,7 +61,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
   const [loading, setLoading] = useState(false);
 
   // ── Group state ───────────────────────────────────────────────────────────
-  const [groups, setGroups] = useState(initialGroups);
+  const [groups, setGroups] = useServerState(initialGroups);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupColor, setNewGroupColor] = useState("emerald");
   const [newGroupError, setNewGroupError] = useState("");
@@ -261,6 +262,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                     if (e.key === "Escape") setEditingGroupId(null);
                   }}
                   autoFocus
+                  enterKeyHint="done"
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex gap-1">
@@ -325,6 +327,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                   if (e.key === "Escape") setShowNewGroupForm(false);
                 }}
                 autoFocus
+                enterKeyHint="done"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex gap-1">
@@ -361,7 +364,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
           placeholder="Search players..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          wrapperClassName="flex-1"
+          wrapperClassName="min-w-0 flex-1"
         />
         <div className="relative flex shrink-0 items-center gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => setShowAddLinked(true)}>
@@ -419,6 +422,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                           if (e.key === "Escape") setEditingId(null);
                         }}
                         autoFocus
+                        enterKeyHint="done"
                       />
                       <Button size="sm" loading={loading} onClick={() => saveEdit(player.id)}>
                         Save
@@ -440,7 +444,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                     onChange={(e) =>
                       assignGroup(player.id, e.target.value === "" ? null : Number(e.target.value))
                     }
-                    className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
+                    className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-base sm:text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
                   >
                     <option value="">None</option>
                     {groups.map((g) => (

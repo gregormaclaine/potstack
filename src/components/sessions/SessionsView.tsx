@@ -15,6 +15,7 @@ import { GROUP_COLORS } from "@/components/players/PlayerList";
 import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/breakdowns";
 import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
+import { useServerState } from "@/hooks/useServerState";
 import type { UnifiedSession, PokerEvent } from "@/types";
 
 function GroupChip({ group }: { group: SessionGroupLabel }) {
@@ -148,7 +149,7 @@ interface SessionsViewProps {
 
 export default function SessionsView({ sessions, initialEvents, total, page, totalPages }: SessionsViewProps) {
   const router = useRouter();
-  const [events, setEvents] = useState<PokerEvent[]>(initialEvents);
+  const [events, setEvents] = useServerState(initialEvents);
   const [collapsedEvents, setCollapsedEvents] = useState<Set<number>>(new Set());
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);

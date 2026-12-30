@@ -5,6 +5,7 @@ import Badge from "@/components/ui/Badge";
 import CurrencyValue from "@/components/ui/CurrencyValue";
 import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
 import Tooltip from "@/components/ui/Tooltip";
+import { useServerState } from "@/hooks/useServerState";
 import type { AcceptedSessionPlayer } from "@/types";
 
 interface Creator {
@@ -23,7 +24,7 @@ interface Props {
 }
 
 export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPlayers, myPlayers, creator }: Props) {
-  const [players, setPlayers] = useState(initialPlayers);
+  const [players, setPlayers] = useServerState(initialPlayers);
   const [linkingId, setLinkingId] = useState<number | null>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<ComboboxPlayer | null>(null);
   const [error, setError] = useState<string | null>(null);

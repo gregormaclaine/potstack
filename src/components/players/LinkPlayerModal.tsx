@@ -202,6 +202,10 @@ export default function LinkPlayerModal({
               onKeyDown={(e) => { if (e.key === "Enter" && searchResult) sendRequest(); }}
               autoFocus
               autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="send"
             />
             {searching && <p className="text-xs text-zinc-500">Searching…</p>}
             {searchResult && !searching && (
