@@ -434,7 +434,6 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     if (person.userId === null) person.label = mostFrequentName(names);
   }
 
-  const usernameOf = new Map(users.map((user) => [user.id, user.username]));
   const playerOf = new Map(players.map((player) => [player.id, player]));
   const accountRef = (userId: number): PlayingGraphAccountRef => ({
     userId,
