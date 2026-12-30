@@ -35,16 +35,36 @@ export async function createNotification(args: CreateNotificationArgs): Promise<
     select: { id: true },
   });
 
-  const message = decidePush({
-    recipientUserId: args.userId,
-    causedByUserId: args.causedByUserId,
-    data: args.data,
-    backfilled: args.createdAt !== undefined,
-  });
-  if (message) {
-    // Not awaited: the action that caused this shouldn't wait for a push service.
-    void sendPush({ recipientUserId: args.userId, notificationId: notification.id, message });
+  // The Notification is in the feed by now, so a Push problem must not fail the caller.
+  try {
+    const message = decidePush({
+      recipientUserId: args.userId,
+      causedByUserId: args.causedByUserId,
+      data: args.data,
+      backfilled: args.createdAt !== undefined,
+    });
+    if (message) {
+      // Not awaited: the action that caused this shouldn't wait for a push service.
+      void sendPush({
+        recipientUserId: args.userId,
+        notificationId: notification.id,
+        tag: getPushTag(notification.id, args),
+        message,
+      });
+    }
+  } catch (error) {
+    console.error(`Failed to decide the Push for Notification ${notification.id}`, error);
   }
+}
+
+/**
+ * A Push replaces an earlier one with the same tag. Editing a Session shares it
+ * again as a new Notification, so invites are tagged by Session to not stack up.
+ */
+function getPushTag(notificationId: number, { data, sessionId }: CreateNotificationArgs): string {
+  return data.type === "session_invite_received" && sessionId !== undefined
+    ? `session-invite-${sessionId}`
+    : `notification-${notificationId}`;
 }
 
 /** Delete all link_request_received notifications for a given linkId and userId. */

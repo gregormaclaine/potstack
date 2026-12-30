@@ -1,13 +1,26 @@
+import type { Session } from "next-auth";
+
 // Browser-side operations that make this device a Push Device or stop it being one.
 
 export type PushState = "unsupported" | "not-installed" | "denied" | "off" | "on";
 
 const REQUEST_TIMEOUT_MS = 5000;
 
+/** The last user and endpoint this device registered, so that it needn't do so again. */
+const REGISTRATION_KEY = "push-device-registration";
+
 // Next inlines this at build time. Undefined or empty means Push is not configured.
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
-export const isPushConfigured = Boolean(VAPID_PUBLIC_KEY);
+/**
+ * The user this device may be a Push Device for. Null when Push is not
+ * configured, when signed out, and while impersonating: an admin's own device
+ * must never be registered to the user they impersonate.
+ */
+export function getPushUserId(session: Session | null): string | null {
+  if (!VAPID_PUBLIC_KEY || !session || session.isImpersonating) return null;
+  return session.user.id;
+}
 
 function isIOS(): boolean {
   return (
@@ -41,13 +54,57 @@ async function callApi(method: "POST" | "DELETE", body: PushSubscriptionJSON): P
   if (!res.ok) throw new Error(`${method} /api/push-devices failed with ${res.status}`);
 }
 
+function describeRegistration(userId: string, endpoint: string): string {
+  return JSON.stringify({ userId, endpoint });
+}
+
+function isRememberedRegistration(userId: string, endpoint: string): boolean {
+  try {
+    return window.localStorage.getItem(REGISTRATION_KEY) === describeRegistration(userId, endpoint);
+  } catch {
+    // Browser storage is unavailable, so register again to be safe.
+    return false;
+  }
+}
+
+function rememberRegistration(userId: string, endpoint: string): void {
+  try {
+    window.localStorage.setItem(REGISTRATION_KEY, describeRegistration(userId, endpoint));
+  } catch {
+    // Registered again on the next load.
+  }
+}
+
+function forgetRegistration(): void {
+  try {
+    window.localStorage.removeItem(REGISTRATION_KEY);
+  } catch {
+    // The endpoint it holds is never used again, so it can't match anyway.
+  }
+}
+
+async function registerSubscription(userId: string, subscription: PushSubscription): Promise<void> {
+  await callApi("POST", subscription.toJSON());
+  rememberRegistration(userId, subscription.endpoint);
+}
+
 /**
- * Reads this device's Push state. Never prompts.
- *
- * A device that is already subscribed is registered again, because the browser
- * can't tell whose Push Device it is: this moves a shared phone to whoever is
- * signed in now.
+ * Makes sure that a device with Push on is the signed-in user's Push Device,
+ * which moves a shared phone to whoever uses it now. Does nothing if Push is off
+ * or the device is already registered to them. Never prompts and never rejects.
  */
+export async function syncPushDevice(userId: string): Promise<void> {
+  try {
+    if (!isPushSupported() || Notification.permission !== "granted") return;
+    const subscription = await getSubscription();
+    if (!subscription || isRememberedRegistration(userId, subscription.endpoint)) return;
+    await registerSubscription(userId, subscription);
+  } catch (error) {
+    console.error("Failed to register this Push Device", error);
+  }
+}
+
+/** Reads this device's Push state. Never prompts and never contacts the server. */
 export async function readPushState(): Promise<PushState> {
   // Checked first: iOS browsers hide the push APIs entirely until installed.
   if (isIOS() && !isInstalledApp()) return "not-installed";
@@ -56,17 +113,14 @@ export async function readPushState(): Promise<PushState> {
   if (Notification.permission !== "granted") return "off";
 
   try {
-    const subscription = await getSubscription();
-    if (!subscription) return "off";
-    await callApi("POST", subscription.toJSON());
-    return "on";
+    return (await getSubscription()) ? "on" : "off";
   } catch {
     return "off";
   }
 }
 
 /** Must be called straight from a user tap: it can show the permission prompt. */
-export async function enablePush(): Promise<PushState> {
+export async function enablePush(userId: string): Promise<PushState> {
   // Before anything else is awaited, or Safari no longer counts this as a tap.
   const permission = await Notification.requestPermission();
   if (permission === "denied") return "denied";
@@ -84,7 +138,7 @@ export async function enablePush(): Promise<PushState> {
     applicationServerKey: VAPID_PUBLIC_KEY,
   });
   try {
-    await callApi("POST", subscription.toJSON());
+    await registerSubscription(userId, subscription);
   } catch (error) {
     await subscription.unsubscribe();
     throw error;
@@ -97,6 +151,7 @@ export async function disablePush(): Promise<void> {
   const subscription = await getSubscription();
   if (!subscription) return;
   await callApi("DELETE", { endpoint: subscription.endpoint });
+  forgetRegistration();
   await subscription.unsubscribe();
 }
 

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Button from "@/components/ui/Button";
+import PushExplanation from "@/components/ui/PushExplanation";
 import { usePushDevice } from "@/hooks/usePushDevice";
+import { PUSH_COPY } from "@/lib/pushCopy";
 
 const DISMISSED_KEY = "push-card-dismissed";
 
@@ -43,47 +45,14 @@ export default function PushCard() {
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 text-sm text-zinc-400">
+          <h2 id="push-card-title" className="mb-1 font-medium text-zinc-100">
+            {PUSH_COPY[state].title}
+          </h2>
+          <PushExplanation state={state} />
           {state === "off" && (
-            <>
-              <h2 id="push-card-title" className="font-medium text-zinc-100">
-                Turn on Push
-              </h2>
-              <p className="mt-1">
-                Get your Notifications on this device, even when PotStack is closed.
-              </p>
-              <Button className="mt-3" loading={busy} onClick={enable}>
-                Turn on Push
-              </Button>
-            </>
-          )}
-          {state === "not-installed" && (
-            <>
-              <h2 id="push-card-title" className="font-medium text-zinc-100">
-                Get Push on this device
-              </h2>
-              <p className="mt-1">On iPhone and iPad, Push only works in the Installed App. To get it:</p>
-              <ol className="mt-2 list-decimal space-y-1 pl-5">
-                <li>Tap the Share button in your browser.</li>
-                <li>Choose Add to Home Screen, then tap Add.</li>
-                <li>Open PotStack from your home screen and turn Push on.</li>
-              </ol>
-            </>
-          )}
-          {state === "denied" && (
-            <>
-              <h2 id="push-card-title" className="font-medium text-zinc-100">
-                Notifications are blocked
-              </h2>
-              <p className="mt-1">This device won&apos;t let PotStack send you a Push. To allow it:</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                <li>
-                  On iPhone and iPad, open the Settings app, tap Notifications, then PotStack, and
-                  turn on Allow Notifications.
-                </li>
-                <li>In any other browser, allow notifications for this site in its site settings.</li>
-              </ul>
-              <p className="mt-2">Then come back here to turn Push on.</p>
-            </>
+            <Button className="mt-3" loading={busy} onClick={enable}>
+              Turn on Push
+            </Button>
           )}
           {error && (
             <p role="alert" className="mt-3 text-xs text-red-400">

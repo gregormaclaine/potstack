@@ -5,12 +5,13 @@ import { useSession } from "next-auth/react";
 import {
   disablePush,
   enablePush,
-  isPushConfigured,
+  getPushUserId,
   readPushState,
   type PushState,
 } from "@/lib/pushDevice";
 
-interface PushDevice {
+/** The Push state and switches of this device, whether or not it is a Push Device. */
+interface PushControls {
   /** Null when Push controls must be hidden: not configured, impersonating, or not known yet. */
   state: PushState | null;
   busy: boolean;
@@ -20,9 +21,10 @@ interface PushDevice {
   disable: () => Promise<void>;
 }
 
-export function usePushDevice(): PushDevice {
+export function usePushDevice(): PushControls {
   const { data: session } = useSession();
-  const available = isPushConfigured && !!session && !session.isImpersonating;
+  const userId = getPushUserId(session);
+  const available = userId !== null;
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +51,11 @@ export function usePushDevice(): PushDevice {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [available, state]);
 
+  async function enable() {
+    if (userId === null) return;
+    await run(() => enablePush(userId), "Couldn't turn Push on. Please try again.");
+  }
+
   async function run(action: () => Promise<PushState>, failureMessage: string) {
     setBusy(true);
     setError(null);
@@ -66,7 +73,7 @@ export function usePushDevice(): PushDevice {
     state: available ? state : null,
     busy,
     error,
-    enable: () => run(enablePush, "Couldn't turn Push on. Please try again."),
+    enable,
     disable: () =>
       run(async () => {
         await disablePush();

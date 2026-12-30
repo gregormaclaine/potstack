@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { clsx } from "clsx";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { useDismiss } from "@/hooks/useDismiss";
 import { signOutDevice } from "@/lib/signOutDevice";
 
 /** The phone account menu: opens on tap, closes on a tap elsewhere or Escape. */
@@ -15,23 +16,7 @@ export default function AvatarMenu() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    function handlePointerDown(e: PointerEvent) {
-      if (e.target instanceof Node && !containerRef.current?.contains(e.target)) {
-        setOpen(false);
-      }
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), containerRef);
 
   const links = [
     { href: "/profile", label: "Profile" },

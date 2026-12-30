@@ -7,6 +7,8 @@ import { isPushServiceEndpoint } from "@/lib/pushService";
 const MAX_ENDPOINT_LENGTH = 2048;
 const MAX_KEY_LENGTH = 256;
 const MAX_USER_AGENT_LENGTH = 512;
+/** Every Notification is sent to all of a user's Push Devices, so their number has to be bounded. */
+const MAX_DEVICES_PER_USER = 10;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -26,6 +28,21 @@ function parseKeys(body: unknown): { p256dh: string; auth: string } | null {
   if (!p256dh || !auth) return null;
   if (p256dh.length > MAX_KEY_LENGTH || auth.length > MAX_KEY_LENGTH) return null;
   return { p256dh, auth };
+}
+
+/** Removes the user's oldest Push Devices beyond the cap. */
+async function evictOldestDevices(userId: number): Promise<number> {
+  const excess = await prisma.pushDevice.findMany({
+    where: { userId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: MAX_DEVICES_PER_USER,
+    select: { id: true },
+  });
+  if (excess.length === 0) return 0;
+  const { count } = await prisma.pushDevice.deleteMany({
+    where: { userId, id: { in: excess.map(({ id }) => id) } },
+  });
+  return count;
 }
 
 // The body is a serialised browser PushSubscription.
@@ -53,6 +70,7 @@ export async function POST(request: NextRequest) {
     where: { endpoint },
     select: { userId: true },
   });
+  const isRefresh = existing?.userId === userId;
 
   const device = {
     userId,
@@ -62,14 +80,22 @@ export async function POST(request: NextRequest) {
   await prisma.pushDevice.upsert({
     where: { endpoint },
     create: { endpoint, ...device },
-    update: device,
+    // A device that moves here from another user is new to this one, so it must
+    // not count as their oldest.
+    update: isRefresh ? device : { ...device, createdAt: new Date(), lastPushAt: null },
   });
 
-  // The client re-registers whenever it reads its Push state, so only count the
-  // times this device actually became one of the user's Push Devices.
-  if (existing?.userId !== userId) {
-    captureEvent(session.user.name ?? `userId[${userId}]`, "push enabled", {
+  const username = session.user.name ?? `userId[${userId}]`;
+  if (isRefresh) {
+    // Kept apart from "push enabled", which measures adoption.
+    captureEvent(username, "push device refreshed");
+  } else {
+    // After the upsert rather than in a transaction with it, so that the last of
+    // several simultaneous registrations sees them all.
+    const evictedDevices = await evictOldestDevices(userId);
+    captureEvent(username, "push enabled", {
       movedFromAnotherUser: existing !== null,
+      evictedDevices,
     });
   }
 
