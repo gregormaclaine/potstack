@@ -889,6 +889,19 @@ describe('possible same person', () => {
 });
 
 describe('identity conflicts', () => {
+  it('reports every Player in both sets, not only the two on the refused join', () => {
+    // Cara's Player 10 stands for Anna and her Player 12 stands for Ben. Equivalences chain 10 to 11 to 12,
+    // so 11 joins Anna's set first and the join of 11 and 12 is the one refused.
+    const payload = build({
+      users: [ANNA, BEN, CARA],
+      players: [makePlayer(10, 3, 'Annie'), makePlayer(11, 3, 'A'), makePlayer(12, 3, 'Benny')],
+      playerLinks: [makeLink(3, 10, 1, null), makeLink(3, 12, 2, null)],
+      playerEquivalences: [makeEquivalence(10, 11), makeEquivalence(11, 12)],
+    });
+
+    expect(payload.identityConflicts.map((c) => c.players.map((p) => p.playerId))).toEqual([[10, 11, 12]]);
+  });
+
   it('reports the accounts and the Players involved in a conflict by name', () => {
     const DAN = makeUser(4, 'dan');
     const payload = build({

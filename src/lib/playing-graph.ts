@@ -325,7 +325,7 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
 
   const conflicts = new Map<string, { userIds: [number, number]; playerIds: Set<number> }>();
 
-  const join = (a: string, b: string, playerIds: number[]) => {
+  const join = (a: string, b: string) => {
     if (!parent.has(a) || !parent.has(b)) return;
     const rootA = find(a);
     const rootB = find(b);
@@ -336,7 +336,11 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
       const userIds: [number, number] = userA < userB ? [userA, userB] : [userB, userA];
       const key = userIds.join("|");
       const conflict = conflicts.get(key) ?? { userIds, playerIds: new Set<number>() };
-      for (const id of playerIds) conflict.playerIds.add(id);
+      // Every Player in either set, not only the two on this join: the rest are what tie the sets to their accounts.
+      for (const player of players) {
+        const root = find(playerKey(player.id));
+        if (root === rootA || root === rootB) conflict.playerIds.add(player.id);
+      }
       conflicts.set(key, conflict);
       return;
     }
@@ -351,9 +355,9 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     .sort((a, b) => a.ownerPlayerId - b.ownerPlayerId);
   for (const link of links) {
     linkedUserIds.add(link.ownerUserId).add(link.linkedUserId);
-    join(playerKey(link.ownerPlayerId), userKey(link.linkedUserId), [link.ownerPlayerId]);
+    join(playerKey(link.ownerPlayerId), userKey(link.linkedUserId));
     if (link.linkedPlayerId !== null) {
-      join(playerKey(link.linkedPlayerId), userKey(link.ownerUserId), [link.linkedPlayerId]);
+      join(playerKey(link.linkedPlayerId), userKey(link.ownerUserId));
     }
   }
 
@@ -362,7 +366,7 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
       e.fromPlayerId < e.toPlayerId ? [e.fromPlayerId, e.toPlayerId] : [e.toPlayerId, e.fromPlayerId],
     )
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  for (const [low, high] of equivalences) join(playerKey(low), playerKey(high), [low, high]);
+  for (const [low, high] of equivalences) join(playerKey(low), playerKey(high));
 
   const people: Person[] = [];
   const personOfUser = new Map<number, Person>();
