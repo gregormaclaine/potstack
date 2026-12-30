@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  answerBackfillShare,
   backfillShareParties,
   backfillSharesOnLinkAccept,
+  canAnswerBackfillShare,
   eligibleBackfillShareCounts,
   eligibleForBackfillShare,
 } from '@/lib/backfillShare';
@@ -136,6 +138,86 @@ describe('backfillShareParties', () => {
     const link = { ...acceptedLink, status, linkedPlayerId: null };
 
     expect(backfillShareParties(link, SAM)).toEqual({ ok: false, reason: 'link_not_accepted' });
+  });
+});
+
+describe('answerBackfillShare', () => {
+  /** A pending Session Invite in the Backfill Share, for a Session of the same number plus 1000. */
+  function invite(inviteId: number) {
+    return { inviteId, sessionId: inviteId + 1000 };
+  }
+
+  it('accepts every Session Invite when the recipient accepts all', () => {
+    const invites = [invite(1), invite(2), invite(3)];
+
+    expect(answerBackfillShare(invites, 'all')).toEqual({
+      accepted: invites,
+      declined: [],
+      summary: { acceptedCount: 3, totalCount: 3 },
+    });
+  });
+
+  it('declines every Session Invite when the recipient declines all', () => {
+    const invites = [invite(1), invite(2), invite(3)];
+
+    expect(answerBackfillShare(invites, [])).toEqual({
+      accepted: [],
+      declined: invites,
+      summary: { acceptedCount: 0, totalCount: 3 },
+    });
+  });
+
+  it('accepts the selected Session Invites and declines the rest', () => {
+    const answer = answerBackfillShare([invite(1), invite(2), invite(3), invite(4)], [4, 2]);
+
+    expect(answer.accepted).toEqual([invite(2), invite(4)]);
+    expect(answer.declined).toEqual([invite(1), invite(3)]);
+    expect(answer.summary).toEqual({ acceptedCount: 2, totalCount: 4 });
+  });
+
+  it('leaves a Session deleted since the Backfill Share was sent out of the answer and its counts', () => {
+    // Session Invite 2 went with its Session, so it is no longer among the pending ones.
+    const answer = answerBackfillShare([invite(1), invite(3)], [1, 2]);
+
+    expect(answer.accepted).toEqual([invite(1)]);
+    expect(answer.declined).toEqual([invite(3)]);
+    expect(answer.summary).toEqual({ acceptedCount: 1, totalCount: 2 });
+  });
+
+  it('declines a Session the recipient already has as a Shared Session, even when selected', () => {
+    const answer = answerBackfillShare([invite(1), invite(2)], 'all', [1002]);
+
+    expect(answer.accepted).toEqual([invite(1)]);
+    expect(answer.declined).toEqual([invite(2)]);
+    expect(answer.summary).toEqual({ acceptedCount: 1, totalCount: 2 });
+  });
+
+  it('answers an empty Backfill Share, whose Sessions were all deleted, with nothing accepted of none', () => {
+    expect(answerBackfillShare([], 'all')).toEqual({
+      accepted: [],
+      declined: [],
+      summary: { acceptedCount: 0, totalCount: 0 },
+    });
+  });
+});
+
+describe('canAnswerBackfillShare', () => {
+  const ALEX = 2;
+  const pendingShare = { status: 'PENDING', recipientUserId: ALEX };
+
+  it('lets the recipient answer a pending Backfill Share', () => {
+    expect(canAnswerBackfillShare(pendingShare, ALEX)).toEqual({ ok: true });
+  });
+
+  it('refuses a Backfill Share that has already been answered', () => {
+    expect(canAnswerBackfillShare({ ...pendingShare, status: 'ANSWERED' }, ALEX)).toEqual({
+      ok: false,
+      reason: 'already_answered',
+    });
+  });
+
+  it('refuses anyone but the recipient, including the sender', () => {
+    expect(canAnswerBackfillShare(pendingShare, 1)).toEqual({ ok: false, reason: 'not_recipient' });
   });
 });
 

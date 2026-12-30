@@ -13,6 +13,7 @@ import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
 import { loadUnreadCount } from "@/lib/unreadCount";
+import { describeAcceptedOfBackfillShare } from "@/lib/backfillShare";
 import type {
   NotificationRow,
   NotificationData,
@@ -155,7 +156,15 @@ export default function NotificationsFeed({ notifications, myPlayers, isAdmin = 
         }
 
         if (data.type === "backfill_share_received") {
-          return <BackfillShareReceivedCard key={id} notif={notif} d={data} isAdmin={isAdmin} />;
+          return (
+            <BackfillShareReceivedCard
+              key={id}
+              notif={notif}
+              d={data}
+              onReplace={(n) => replaceNotif(id, n)}
+              isAdmin={isAdmin}
+            />
+          );
         }
 
         return (
@@ -205,6 +214,12 @@ function NotificationText({ data, sessionId }: { data: NotificationData; session
 
     case "session_invite_rejected_by_me":
       return <>You rejected <span className="font-medium text-zinc-100">@{data.otherUsername}</span>&apos;s session from <SessionLink sessionId={null} date={data.sessionDate} /></>;
+
+    case "backfill_share_answered":
+      return <><span className="font-medium text-zinc-100">@{data.otherUsername}</span> accepted {describeAcceptedOfBackfillShare(data.acceptedCount, data.totalCount)} you shared</>;
+
+    case "backfill_share_answered_by_me":
+      return <>You accepted {describeAcceptedOfBackfillShare(data.acceptedCount, data.totalCount)} <span className="font-medium text-zinc-100">@{data.otherUsername}</span> shared with you</>;
 
     default:
       return null;
@@ -359,15 +374,62 @@ function LinkRequestReceivedCard({
 function BackfillShareReceivedCard({
   notif,
   d,
+  onReplace,
   isAdmin,
 }: {
   notif: NotificationRow;
   d: BackfillShareReceivedData;
+  onReplace: (n: NotificationRow) => void;
   isAdmin: boolean;
 }) {
+  const router = useRouter();
+  const [loading, setLoading] = useState<"accept" | "decline" | null>(null);
+  const [error, setError] = useState("");
+
   // Deleting the Player Link deletes its Backfill Shares, leaving this Notification behind.
   const exists = notif.backfillShare !== null;
   const pending = notif.backfillShare?.status === "PENDING";
+
+  /** Accepts the named Session Invites of the Backfill Share and declines the rest. */
+  async function answer(action: "accept" | "decline") {
+    if (!notif.backfillShareId) return;
+    setError("");
+    setLoading(action);
+    try {
+      const res = await fetch(`/api/backfill-shares/${notif.backfillShareId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accept: action === "accept" ? "all" : [] }),
+      });
+      if (!res.ok) {
+        const failure: { error?: string } = await res.json().catch(() => ({}));
+        setError(failure.error ?? "Could not answer these shared sessions");
+        // Answered elsewhere or gone: show the feed as it now is.
+        router.refresh();
+        return;
+      }
+      const result: { acceptedCount: number; totalCount: number } = await res.json();
+
+      if (action === "accept") {
+        router.push("/sessions");
+        router.refresh();
+        return;
+      }
+      onReplace({
+        ...notif,
+        type: "backfill_share_answered_by_me",
+        data: {
+          type: "backfill_share_answered_by_me",
+          otherUsername: d.senderUsername,
+          acceptedCount: result.acceptedCount,
+          totalCount: result.totalCount,
+        },
+        backfillShare: { status: "ANSWERED" },
+      });
+    } finally {
+      setLoading(null);
+    }
+  }
 
   return (
     <li className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 space-y-2">
@@ -385,8 +447,16 @@ function BackfillShareReceivedCard({
             {isAdmin && <AdminIdBadge id={notif.id} />}
           </p>
         </div>
-        {pending && <StatusPill status="PENDING" />}
       </div>
+
+      {pending && (
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="ghost" loading={loading === "decline"} disabled={loading !== null} onClick={() => answer("decline")}>Decline all</Button>
+          <Button size="sm" loading={loading === "accept"} disabled={loading !== null} onClick={() => answer("accept")}>Accept all</Button>
+        </div>
+      )}
+
+      {error && <p className="text-sm text-red-400">{error}</p>}
 
       {!exists && (
         <p className="text-xs italic text-zinc-500">These shared sessions no longer exist.</p>

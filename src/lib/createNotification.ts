@@ -89,3 +89,13 @@ export async function deleteSessionInviteReceivedNotification(
     where: { type: "session_invite_received", inviteId, userId },
   });
 }
+
+/** Delete all backfill_share_received notifications for a given backfillShareId and userId. */
+export async function deleteBackfillShareReceivedNotification(
+  backfillShareId: number,
+  userId: number,
+): Promise<void> {
+  await prisma.notification.deleteMany({
+    where: { type: "backfill_share_received", backfillShareId, userId },
+  });
+}
