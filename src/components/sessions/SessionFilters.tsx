@@ -1,16 +1,28 @@
 'use client';
 
+import clsx from 'clsx';
+import { getEventColor } from '@/components/events/eventColors';
+import { formatDate } from '@/lib/formatters';
 import { hasActiveFilters } from '@/lib/session-filtering';
+import type { PokerEvent } from '@/types';
+import EventFilter from './EventFilter';
+import SessionDateInput from './SessionDateInput';
 import SessionSearchBox from './SessionSearchBox';
 import type { SessionFilterState } from './useSessionFilters';
 
 interface FilterChip {
   key: string;
   label: string;
+  /** Background class of the dot shown before the label. */
+  dotClass?: string;
   onRemove: () => void;
 }
 
-export default function SessionFilters({ criteria, change, clearAll, clearCount }: SessionFilterState) {
+interface SessionFiltersProps extends SessionFilterState {
+  events: PokerEvent[];
+}
+
+export default function SessionFilters({ criteria, change, clearAll, clearCount, events }: SessionFiltersProps) {
   // One entry per active filter value. Each new filter adds its own here.
   const chips: FilterChip[] = [];
   if (criteria.text !== undefined) {
@@ -20,13 +32,53 @@ export default function SessionFilters({ criteria, change, clearAll, clearCount 
       onRemove: () => change({ text: undefined }),
     });
   }
+  if (criteria.eventId !== undefined) {
+    const event = events.find(e => e.id === criteria.eventId);
+    chips.push({
+      key: 'event',
+      label: event?.name ?? 'Event',
+      dotClass: event && getEventColor(event.color).dot,
+      onRemove: () => change({ eventId: undefined }),
+    });
+  }
+  if (criteria.from !== undefined) {
+    chips.push({
+      key: 'from',
+      label: `From ${formatDate(criteria.from)}`,
+      onRemove: () => change({ from: undefined }),
+    });
+  }
+  if (criteria.to !== undefined) {
+    chips.push({
+      key: 'to',
+      label: `To ${formatDate(criteria.to)}`,
+      onRemove: () => change({ to: undefined }),
+    });
+  }
 
   return (
     <section aria-label='Filter sessions' className='mb-4 flex flex-col gap-3'>
       <SessionSearchBox key={clearCount} text={criteria.text} onChange={text => change({ text })} />
 
-      <div className='flex flex-wrap items-center gap-2 empty:hidden'>
-        {/* Filter controls: Players, Player Groups, Event and date range go here. */}
+      <div className='flex flex-wrap items-center gap-2'>
+        {/* Filter controls. Players and Player Groups go here, before the Event. */}
+        {events.length > 0 && (
+          <EventFilter events={events} selectedId={criteria.eventId} onChange={eventId => change({ eventId })} />
+        )}
+        <SessionDateInput
+          key={`from-${clearCount}`}
+          label='From'
+          day={criteria.from}
+          max={criteria.to}
+          onChange={from => change({ from })}
+        />
+        <SessionDateInput
+          key={`to-${clearCount}`}
+          label='To'
+          day={criteria.to}
+          min={criteria.from}
+          onChange={to => change({ to })}
+        />
       </div>
 
       {hasActiveFilters(criteria) && (
@@ -36,6 +88,7 @@ export default function SessionFilters({ criteria, change, clearAll, clearCount 
               key={chip.key}
               className='flex max-w-full items-center gap-1 rounded-full border border-zinc-600 bg-zinc-800 py-1 pl-3 pr-1.5 text-xs text-zinc-300'
             >
+              {chip.dotClass && <span className={clsx('h-2 w-2 shrink-0 rounded-full', chip.dotClass)} />}
               <span className='truncate'>{chip.label}</span>
               <button
                 type='button'

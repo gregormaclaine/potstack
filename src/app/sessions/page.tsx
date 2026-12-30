@@ -24,9 +24,6 @@ export default async function SessionsPage({ searchParams }: PageProps) {
     prisma.sessionInvite.count({ where: { inviteeId: userId, status: 'PENDING' } }),
   ]);
 
-  const criteria = parseSessionCriteria(params);
-  const result = listSessions(allSessions, criteria);
-
   const events: PokerEvent[] = rawEvents.map(e => ({
     id: e.id,
     name: e.name,
@@ -36,6 +33,9 @@ export default async function SessionsPage({ searchParams }: PageProps) {
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),
   }));
+
+  const criteria = parseSessionCriteria(params, { events });
+  const result = listSessions(allSessions, criteria, events);
 
   return (
     <PageWrapper>
