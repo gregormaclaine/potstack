@@ -14,6 +14,7 @@ import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
 import { loadUnreadCount } from "@/lib/unreadCount";
 import {
+  backfillShareNeedsReview,
   describeAcceptedOfBackfillShare,
   type BackfillShareReviewRow,
   type BackfillShareReviewSession,
@@ -405,22 +406,63 @@ function BackfillShareReceivedCard({
   const exists = notif.backfillShare !== null;
   const pending = notif.backfillShare?.status === "PENDING";
 
-  /** Opens the review list, read afresh each time so a Session deleted since is gone from it. */
+  /** Reads the review list afresh, so a Session deleted since is gone from it. */
+  async function fetchReview(): Promise<
+    { ok: true; sessions: BackfillShareReviewRowJson[] } | { ok: false; error: string }
+  > {
+    const res = await fetch(`/api/backfill-shares/${notif.backfillShareId}`).catch(() => null);
+    if (!res?.ok) {
+      const failure: { error?: string } = (await res?.json().catch(() => ({}))) ?? {};
+      return { ok: false, error: failure.error ?? "Could not load these shared sessions" };
+    }
+    const review: { sessions: BackfillShareReviewRowJson[] } = await res.json();
+    return { ok: true, sessions: review.sessions };
+  }
+
+  /** Shows the review list with each row's starting tick. */
+  function showReview(sessions: BackfillShareReviewRowJson[]) {
+    setReviewRows(sessions);
+    setTicked(new Set(sessions.filter((row) => row.ticked).map((row) => row.inviteId)));
+    setReviewError("");
+    setReviewOpen(true);
+  }
+
   async function openReview() {
     if (!notif.backfillShareId) return;
     setReviewOpen(true);
     setReviewRows(null);
     setReviewError("");
     setError("");
-    const res = await fetch(`/api/backfill-shares/${notif.backfillShareId}`).catch(() => null);
-    if (!res?.ok) {
-      const failure: { error?: string } = (await res?.json().catch(() => ({}))) ?? {};
-      setReviewError(failure.error ?? "Could not load these shared sessions");
+    const review = await fetchReview();
+    if (!review.ok) {
+      setReviewError(review.error);
       return;
     }
-    const review: { sessions: BackfillShareReviewRowJson[] } = await res.json();
-    setReviewRows(review.sessions);
-    setTicked(new Set(review.sessions.filter((row) => row.ticked).map((row) => row.inviteId)));
+    showReview(review.sessions);
+  }
+
+  /**
+   * Accepts the whole Backfill Share from the card, unless a Session in it is flagged as a
+   * likely duplicate: then the review list opens instead, so a flagged Session is never
+   * accepted without being seen.
+   */
+  async function acceptAll() {
+    if (!notif.backfillShareId) return;
+    setError("");
+    setLoading("accept");
+    const review = await fetchReview();
+    if (!review.ok) {
+      setLoading(null);
+      setError(review.error);
+      router.refresh();
+      return;
+    }
+    if (backfillShareNeedsReview(review.sessions)) {
+      setLoading(null);
+      showReview(review.sessions);
+      return;
+    }
+    await answer("all");
   }
 
   function toggle(inviteId: number) {
@@ -496,7 +538,7 @@ function BackfillShareReceivedCard({
         <div className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="ghost" loading={loading === "decline"} disabled={loading !== null} onClick={() => answer([])}>Decline all</Button>
           <Button size="sm" variant="secondary" disabled={loading !== null} onClick={openReview}>Review</Button>
-          <Button size="sm" loading={loading === "accept" && !reviewOpen} disabled={loading !== null} onClick={() => answer("all")}>Accept all</Button>
+          <Button size="sm" loading={loading === "accept" && !reviewOpen} disabled={loading !== null} onClick={acceptAll}>Accept all</Button>
         </div>
       )}
 
@@ -521,6 +563,12 @@ function BackfillShareReceivedCard({
             <p className="text-xs text-zinc-500">
               Untick any session you do not want. Unticked sessions are declined.
             </p>
+            {backfillShareNeedsReview(reviewRows) && (
+              <p className="text-xs text-amber-400">
+                Sessions marked as a possible duplicate start unticked: you already recorded a
+                session with @{d.senderUsername} on that date. Tick one to accept it anyway.
+              </p>
+            )}
             <ul className="max-h-[50dvh] divide-y divide-zinc-800 overflow-y-auto overscroll-contain">
               {reviewRows.map((row) => (
                 <li key={row.inviteId}>
@@ -546,6 +594,11 @@ function BackfillShareReceivedCard({
                             ? `@ ${row.location}`
                             : "No location"}
                       </span>
+                      {row.likelyDuplicate && !row.alreadyShared && (
+                        <span className="block text-xs text-amber-400">
+                          Possible duplicate: you recorded a session with @{d.senderUsername} on this date
+                        </span>
+                      )}
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       {row.buyIn != null && <span className="text-xs text-zinc-500">{formatCurrency(row.buyIn)}</span>}

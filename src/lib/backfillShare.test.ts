@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   answerBackfillShare,
   backfillShareParties,
+  backfillShareNeedsReview,
   backfillShareReviewList,
   backfillSharesOnLinkAccept,
   canAnswerBackfillShare,
@@ -230,8 +231,81 @@ describe('backfillShareReviewList', () => {
         profit: 30,
         ticked: true,
         alreadyShared: false,
+        likelyDuplicate: false,
       },
     ]);
+  });
+
+  /** The recipient's Player standing for the sender, and another of their Players. */
+  const SENDER_AS_PLAYER = 7;
+  const SOMEONE_ELSE = 8;
+
+  /** One of the recipient's Owned Sessions, with the Players in it. */
+  function owned(date: string, playerIds: number[]) {
+    return { date: new Date(date), playerIds };
+  }
+
+  it('flags a Session when the recipient has an Owned Session on the same date with their Player for the sender, and starts it unticked', () => {
+    const rows = backfillShareReviewList(
+      [reviewable(1, '2026-03-14T00:00:00Z'), reviewable(2, '2026-01-10T00:00:00Z')],
+      [],
+      { playerForSenderId: SENDER_AS_PLAYER, ownedSessions: [owned('2026-01-10T00:00:00Z', [SOMEONE_ELSE, SENDER_AS_PLAYER])] },
+    );
+
+    expect(rows.map(({ inviteId, ticked, likelyDuplicate }) => ({ inviteId, ticked, likelyDuplicate }))).toEqual([
+      { inviteId: 1, ticked: true, likelyDuplicate: false },
+      { inviteId: 2, ticked: false, likelyDuplicate: true },
+    ]);
+  });
+
+  it("does not flag a Session when the recipient's Owned Session on the same date does not include their Player for the sender", () => {
+    const [row] = backfillShareReviewList([reviewable(1, '2026-01-10T00:00:00Z')], [], {
+      playerForSenderId: SENDER_AS_PLAYER,
+      ownedSessions: [owned('2026-01-10T00:00:00Z', [SOMEONE_ELSE])],
+    });
+
+    expect(row).toMatchObject({ likelyDuplicate: false, ticked: true });
+  });
+
+  it("does not flag a Session when the recipient's Owned Session with the sender was on another date", () => {
+    const [row] = backfillShareReviewList([reviewable(1, '2026-01-10T00:00:00Z')], [], {
+      playerForSenderId: SENDER_AS_PLAYER,
+      ownedSessions: [owned('2026-01-11T00:00:00Z', [SENDER_AS_PLAYER])],
+    });
+
+    expect(row).toMatchObject({ likelyDuplicate: false, ticked: true });
+  });
+
+  it("does not flag a Session on the strength of the recipient's Shared Sessions", () => {
+    // The recipient has Session 1001 as a Shared Session through another Player Link, and
+    // no Owned Session at all: only Owned Sessions can flag.
+    const [row] = backfillShareReviewList([reviewable(1, '2026-01-10T00:00:00Z')], [1001], {
+      playerForSenderId: SENDER_AS_PLAYER,
+      ownedSessions: [],
+    });
+
+    expect(row).toMatchObject({ likelyDuplicate: false, alreadyShared: true });
+  });
+
+  it('flags nothing when the recipient has no Player standing for the sender', () => {
+    const [row] = backfillShareReviewList([reviewable(1, '2026-01-10T00:00:00Z')], [], {
+      playerForSenderId: null,
+      ownedSessions: [owned('2026-01-10T00:00:00Z', [SOMEONE_ELSE])],
+    });
+
+    expect(row).toMatchObject({ likelyDuplicate: false, ticked: true });
+  });
+
+  it('declines a flagged Session when answered with the default ticks, and accepts it once the recipient ticks it', () => {
+    const rows = backfillShareReviewList(
+      [reviewable(1, '2026-03-14T00:00:00Z'), reviewable(2, '2026-01-10T00:00:00Z')],
+      [],
+      { playerForSenderId: SENDER_AS_PLAYER, ownedSessions: [owned('2026-01-10T00:00:00Z', [SENDER_AS_PLAYER])] },
+    );
+    const defaults = rows.filter(row => row.ticked).map(row => row.inviteId);
+
+    expect(answerBackfillShare(rows, defaults).accepted.map(invite => invite.inviteId)).toEqual([1]);
+    expect(answerBackfillShare(rows, [...defaults, 2]).accepted.map(invite => invite.inviteId)).toEqual([1, 2]);
   });
 
   it('lists the most recent Session first', () => {
@@ -283,6 +357,20 @@ describe('backfillShareReviewList', () => {
     expect(answer.accepted.map(invite => invite.inviteId)).toEqual([1, 3]);
     expect(answer.declined.map(invite => invite.inviteId)).toEqual([2]);
     expect(answer.summary).toEqual({ acceptedCount: 2, totalCount: 3 });
+  });
+});
+
+describe('backfillShareNeedsReview', () => {
+  it('needs the review list seen before accepting when a Session in it is flagged as a likely duplicate', () => {
+    expect(backfillShareNeedsReview([{ likelyDuplicate: false }, { likelyDuplicate: true }])).toBe(true);
+  });
+
+  it('can be accepted in full without the review list when nothing in it is flagged', () => {
+    expect(backfillShareNeedsReview([{ likelyDuplicate: false }, { likelyDuplicate: false }])).toBe(false);
+  });
+
+  it('can be accepted in full without the review list when it is empty', () => {
+    expect(backfillShareNeedsReview([])).toBe(false);
   });
 });
 

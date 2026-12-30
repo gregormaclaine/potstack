@@ -132,25 +132,72 @@ export type BackfillShareReviewRow<T extends BackfillShareReviewSession> = T & {
    * Link), so it cannot be accepted here and is declined whatever the selection says.
    */
   alreadyShared: boolean;
+  /**
+   * The recipient probably recorded this Session themselves: they have an Owned Session
+   * on the same date that includes their Player standing for the sender. Advisory only:
+   * the row starts unticked, and the recipient can tick it and accept it.
+   */
+  likelyDuplicate: boolean;
 };
+
+/** What the recipient of a Backfill Share already has, to flag its likely duplicates by. */
+export interface BackfillShareRecipient {
+  /** The recipient's Player standing for the sender, or null if the Player Link no longer has one. */
+  playerForSenderId: number | null;
+  /** The recipient's Owned Sessions, each with the Players in it. Never their Shared Sessions. */
+  ownedSessions: { date: Date; playerIds: number[] }[];
+}
+
+/** Session dates are calendar days held as midnight UTC, so two on the same day share this `YYYY-MM-DD`. */
+function dayOf(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
 
 /**
  * The review list of a pending Backfill Share: one row per Session Invite still pending,
  * each carrying the tick it starts with, most recent first. A Session deleted by its owner took its Session
  * Invite with it, so it has no row.
+ *
+ * A Session is flagged as a likely duplicate when the recipient has an Owned Session on the
+ * same date that includes their Player standing for the sender. Only Owned Sessions are
+ * looked at: a Shared Session of the recipient's never flags anything.
  */
 export function backfillShareReviewList<T extends BackfillShareReviewSession>(
   pendingInvites: T[],
   alreadySharedSessionIds: Iterable<number> = [],
+  recipient: BackfillShareRecipient = { playerForSenderId: null, ownedSessions: [] },
 ): BackfillShareReviewRow<T>[] {
   const alreadyShared = new Set(alreadySharedSessionIds);
+  const { playerForSenderId } = recipient;
+  const daysWithSender = new Set(
+    playerForSenderId === null
+      ? []
+      : recipient.ownedSessions
+          .filter(session => session.playerIds.includes(playerForSenderId))
+          .map(session => dayOf(session.date)),
+  );
 
   return pendingInvites
     .map(invite => {
       const isAlreadyShared = alreadyShared.has(invite.sessionId);
-      return { ...invite, ticked: !isAlreadyShared, alreadyShared: isAlreadyShared };
+      const likelyDuplicate = daysWithSender.has(dayOf(invite.date));
+      return {
+        ...invite,
+        ticked: !isAlreadyShared && !likelyDuplicate,
+        alreadyShared: isAlreadyShared,
+        likelyDuplicate,
+      };
     })
     .sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
+/**
+ * Whether the recipient must see the review list before accepting: true when a Session in
+ * it is flagged as a likely duplicate, so that accepting everything in one action never
+ * takes in a flagged Session unseen.
+ */
+export function backfillShareNeedsReview(rows: { likelyDuplicate: boolean }[]): boolean {
+  return rows.some(row => row.likelyDuplicate);
 }
 
 export type CanAnswerBackfillShare =
