@@ -132,6 +132,10 @@ model PlayerLink {
   linkedPlayerId Int?    @unique
   linkedPlayer   Player? @relation("LinkedPlayer", fields: [linkedPlayerId], references: [id])
 
+  /// The requester's choice, made with the link request, to send a Backfill
+  /// Share once the link is accepted. Nothing is sent while the link is pending.
+  backfillShareOnAccept Boolean @default(false)
+
   sessionInvites   SessionInvite[]
   backfillShares   BackfillShare[]
   equivalences     PlayerEquivalence[]
