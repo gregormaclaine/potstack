@@ -35,6 +35,8 @@ export default function LinkPlayerModal({
   const [confirmingBackfill, setConfirmingBackfill] = useState(false);
   const [sendingBackfill, setSendingBackfill] = useState(false);
   const [backfillSentCount, setBackfillSentCount] = useState<number | null>(null);
+  const [requestEligibleCount, setRequestEligibleCount] = useState(0);
+  const [backfillOnAccept, setBackfillOnAccept] = useState(true);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hasLink = !!existingLink;
@@ -53,6 +55,16 @@ export default function LinkPlayerModal({
       })
       .catch(() => setEquivalenceCount(0));
   }, [isAccepted, existingLink]);
+
+  // When requesting a link, how many Sessions a Backfill Share would hold right now,
+  // so the tick box can say what it offers. It stays hidden if this fails.
+  useEffect(() => {
+    if (hasLink) return;
+    fetch(`/api/players/${player.id}/backfill-share`)
+      .then((r) => r.json())
+      .then((d: { eligibleCount?: number }) => setRequestEligibleCount(d.eligibleCount ?? 0))
+      .catch(() => setRequestEligibleCount(0));
+  }, [hasLink, player.id]);
 
   useEffect(() => {
     if (hasLink) return;
@@ -89,7 +101,12 @@ export default function LinkPlayerModal({
       const res = await fetch("/api/links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId: player.id, linkedUsername: searchResult.username }),
+        body: JSON.stringify({
+          playerId: player.id,
+          linkedUsername: searchResult.username,
+          // Only a box the user could see counts as a choice.
+          backfillShare: requestEligibleCount > 0 && backfillOnAccept,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -274,6 +291,21 @@ export default function LinkPlayerModal({
               <p className="text-xs text-red-400">No user found with that username.</p>
             )}
           </div>
+          {requestEligibleCount > 0 && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 transition-colors hover:border-zinc-600">
+              <input
+                type="checkbox"
+                checked={backfillOnAccept}
+                onChange={(e) => setBackfillOnAccept(e.target.checked)}
+                className="h-4 w-4 cursor-pointer accent-emerald-500"
+              />
+              <span className="text-sm text-zinc-300">
+                Also share{" "}
+                <span className="font-medium text-zinc-100">{pastSessions(requestEligibleCount)}</span>{" "}
+                with them once they accept
+              </span>
+            </label>
+          )}
           {error && <p className="text-sm text-red-400">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
