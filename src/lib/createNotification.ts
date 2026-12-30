@@ -2,7 +2,10 @@ import { prisma } from "@/lib/prisma";
 import type { NotificationData, NotificationType } from "@/types";
 
 interface NotificationBase {
+  /** The recipient. */
   userId: number;
+  /** The user whose action caused this Notification, who may be the recipient. */
+  causedByUserId: number;
   data: NotificationData;
   createdAt?: Date;
 }
