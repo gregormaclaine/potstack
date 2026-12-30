@@ -30,6 +30,7 @@ export default function ImpersonationBanner() {
       {/* Phones: room for the end of the page to scroll clear of the banner. */}
       <div className="h-20 sm:hidden" aria-hidden="true" />
       <div
+        data-viewport-edge="bottom"
         className={clsx(
           "fixed left-0 right-0 z-50 flex items-center justify-between gap-3 border-t border-amber-500/40 bg-amber-950/90 px-safe-4 pt-2.5 backdrop-blur-sm",
           hasNavigation(pathname)

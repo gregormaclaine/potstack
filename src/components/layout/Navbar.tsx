@@ -31,7 +31,7 @@ export default function Navbar() {
   if (!hasNavigation(pathname)) return null;
 
   return (
-    <nav className="hidden sm:block fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 pt-safe backdrop-blur-sm">
+    <nav data-viewport-edge="top" className="hidden sm:block fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 pt-safe backdrop-blur-sm">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-safe-4 py-3">
         <Link
           href="/dashboard"

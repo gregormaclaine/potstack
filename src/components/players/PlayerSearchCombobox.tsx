@@ -8,6 +8,10 @@ import {
 } from "react";
 import { clsx } from "clsx";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { useDropdownFit } from "@/hooks/useDropdownFit";
+
+/** Matches `max-h-60`, the list's height before it has been fitted. */
+const LIST_HEIGHT = 240;
 
 interface Player {
   id: number;
@@ -34,6 +38,7 @@ export default function PlayerSearchCombobox({
   const [creating, setCreating] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   // Fetch top 100 players by session count once on mount
   useEffect(() => {
@@ -61,6 +66,7 @@ export default function PlayerSearchCombobox({
     : matched;
 
   const open = focused && allOptions.length > 0;
+  useDropdownFit(open, inputRef, listRef, LIST_HEIGHT);
 
   async function handleAddNew() {
     setCreating(true);
@@ -157,7 +163,10 @@ export default function PlayerSearchCombobox({
       </div>
 
       {open && (
-        <ul className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 shadow-lg">
+        <ul
+          ref={listRef}
+          className="absolute top-full z-20 mt-1 max-h-60 w-full overflow-y-auto overscroll-contain rounded-md border border-zinc-700 bg-zinc-900 shadow-lg data-[side=above]:top-auto data-[side=above]:bottom-full data-[side=above]:mt-0 data-[side=above]:mb-1"
+        >
           {allOptions.map((option, i) => (
             <li key={option.id}>
               <button
