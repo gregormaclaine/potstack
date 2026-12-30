@@ -13,12 +13,25 @@ export interface BackfillShareEntry {
   cashOut: number | null;
   /** The status of the entry's Session Invite, or null if it never had one. */
   inviteStatus: string | null;
+  /**
+   * Whether someone already has this entry as a Shared Session. A Shared Session outlives
+   * its Player Link while its Session Invite is deleted with the link, so an entry can
+   * have one with no Session Invite left.
+   */
+  hasSharedSession: boolean;
 }
 
-/** The entries a Backfill Share would Share right now. */
+/**
+ * The entries a Backfill Share would Share right now: the ones with a recorded result
+ * that were never Shared, so with no Session Invite and no Shared Session.
+ */
 export function eligibleForBackfillShare<T extends BackfillShareEntry>(entries: T[]): T[] {
   return entries.filter(
-    entry => entry.buyIn !== null && entry.cashOut !== null && entry.inviteStatus === null,
+    entry =>
+      entry.buyIn !== null &&
+      entry.cashOut !== null &&
+      entry.inviteStatus === null &&
+      !entry.hasSharedSession,
   );
 }
 

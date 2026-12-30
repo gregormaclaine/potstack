@@ -29,6 +29,7 @@ export async function findEligibleBackfillEntries(
       buyIn: true,
       cashOut: true,
       invite: { select: { status: true } },
+      acceptedSession: { select: { id: true } },
     },
   });
 
@@ -39,6 +40,7 @@ export async function findEligibleBackfillEntries(
       buyIn: entry.buyIn,
       cashOut: entry.cashOut,
       inviteStatus: entry.invite?.status ?? null,
+      hasSharedSession: entry.acceptedSession !== null,
     })),
   );
 }
@@ -61,6 +63,7 @@ export async function countEligibleBackfillEntriesByPlayer(
       buyIn: true,
       cashOut: true,
       invite: { select: { status: true } },
+      acceptedSession: { select: { id: true } },
     },
   });
 
@@ -72,6 +75,7 @@ export async function countEligibleBackfillEntriesByPlayer(
       buyIn: entry.buyIn,
       cashOut: entry.cashOut,
       inviteStatus: entry.invite?.status ?? null,
+      hasSharedSession: entry.acceptedSession !== null,
     })),
   );
 }

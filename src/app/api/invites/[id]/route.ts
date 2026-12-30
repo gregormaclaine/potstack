@@ -148,6 +148,26 @@ export async function PATCH(
     return NextResponse.json({ success: true });
   }
 
+  // A Shared Session outlives its Player Link, so the invitee can already have this Session,
+  // or the entry can already be someone's Shared Session, from before a link was deleted.
+  const alreadyShared = await prisma.acceptedSession.findFirst({
+    where: {
+      OR: [{ userId, sessionId: invite.sessionId }, { sessionPlayerId: invite.sessionPlayerId }],
+    },
+    select: { userId: true },
+  });
+  if (alreadyShared) {
+    return NextResponse.json(
+      {
+        error:
+          alreadyShared.userId === userId
+            ? "This session is already in your sessions"
+            : "This session has already been accepted through another link",
+      },
+      { status: 409 },
+    );
+  }
+
   // ── Accept: create an AcceptedSession reference (no data duplication) ────────
   const accepted = await prisma.$transaction(async (tx) => {
     const record = await tx.acceptedSession.create({

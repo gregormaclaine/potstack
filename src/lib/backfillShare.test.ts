@@ -18,6 +18,7 @@ function entry(sessionPlayerId: number, overrides: Partial<Parameters<typeof eli
     buyIn: 50,
     cashOut: 80,
     inviteStatus: null,
+    hasSharedSession: false,
     ...overrides,
   };
 }
@@ -59,6 +60,13 @@ describe('eligibleForBackfillShare', () => {
     },
   );
 
+  it('leaves out an entry that already has a Shared Session, whose Session Invite went with a deleted Player Link', () => {
+    const alreadyAccepted = entry(1, { hasSharedSession: true });
+    const neverShared = entry(2);
+
+    expect(eligibleForBackfillShare([alreadyAccepted, neverShared])).toEqual([neverShared]);
+  });
+
   it('finds nothing when the linked Player is in none of the Sessions', () => {
     expect(eligibleForBackfillShare([])).toEqual([]);
   });
@@ -89,6 +97,7 @@ describe('eligibleBackfillShareCounts', () => {
       { ...entry(1), playerId: DANA },
       { ...entry(2, { buyIn: null, cashOut: null }), playerId: DANA },
       { ...entry(3, { inviteStatus: 'REJECTED' }), playerId: DANA },
+      { ...entry(4, { hasSharedSession: true }), playerId: DANA },
     ];
 
     expect(eligibleBackfillShareCounts(entries)).toEqual(new Map([[DANA, 1]]));

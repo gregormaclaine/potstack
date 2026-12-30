@@ -47,13 +47,21 @@ export async function loadBackfillShareReview(
     select: {
       id: true,
       sessionId: true,
+      sessionPlayerId: true,
       session: { select: { date: true, location: true } },
       // The entry of the sender's Player standing for the recipient: the recipient's result.
       sessionPlayer: { select: { buyIn: true, cashOut: true, profit: true } },
     },
   });
+  // Sessions that cannot become a Shared Session here: the recipient already has them, or
+  // the entry already is someone's Shared Session (each entry can be only one).
   const alreadyShared = await prisma.acceptedSession.findMany({
-    where: { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
+    where: {
+      OR: [
+        { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
+        { sessionPlayerId: { in: pendingInvites.map((invite) => invite.sessionPlayerId) } },
+      ],
+    },
     select: { sessionId: true },
   });
 

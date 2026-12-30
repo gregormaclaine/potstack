@@ -65,8 +65,15 @@ export async function recordBackfillShareAnswer({
       where: { backfillShareId, status: "PENDING" },
       select: { id: true, sessionId: true, sessionPlayerId: true, linkId: true },
     });
+    // Sessions that cannot become a Shared Session here: the recipient already has them, or
+    // the entry already is someone's Shared Session (each entry can be only one).
     const alreadyShared = await tx.acceptedSession.findMany({
-      where: { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
+      where: {
+      OR: [
+        { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
+        { sessionPlayerId: { in: pendingInvites.map((invite) => invite.sessionPlayerId) } },
+      ],
+    },
       select: { sessionId: true },
     });
 
