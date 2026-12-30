@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backfillShareParties, eligibleForBackfillShare } from '@/lib/backfillShare';
+import { backfillShareParties, backfillSharesOnLinkAccept, eligibleForBackfillShare } from '@/lib/backfillShare';
 
 /** One of the linked Player's entries in the sender's Owned Sessions. */
 function entry(sessionPlayerId: number, overrides: Partial<Parameters<typeof eligibleForBackfillShare>[0][number]> = {}) {
@@ -100,5 +100,17 @@ describe('backfillShareParties', () => {
     const link = { ...acceptedLink, status, linkedPlayerId: null };
 
     expect(backfillShareParties(link, SAM)).toEqual({ ok: false, reason: 'link_not_accepted' });
+  });
+});
+
+describe('backfillSharesOnLinkAccept', () => {
+  it('starts the requester\'s Backfill Share when they ticked the box on their link request', () => {
+    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: true })).toEqual([
+      { senderUserId: 1, startedFrom: 'link_request' },
+    ]);
+  });
+
+  it('starts none when the requester left the box unticked', () => {
+    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: false })).toEqual([]);
   });
 });
