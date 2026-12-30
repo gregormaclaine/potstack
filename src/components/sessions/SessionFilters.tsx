@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { getEventColor } from '@/components/events/eventColors';
 import { GROUP_COLORS } from '@/components/players/PlayerList';
+import PlayerMultiSelect from '@/components/players/PlayerMultiSelect';
 import { formatDate } from '@/lib/formatters';
 import { hasActiveFilters } from '@/lib/session-filtering';
 import type { PlayerGroup, PokerEvent } from '@/types';
@@ -22,6 +23,7 @@ interface FilterChip {
 
 interface SessionFiltersProps extends SessionFilterState {
   events: PokerEvent[];
+  players: { id: number; name: string }[];
   playerGroups: PlayerGroup[];
 }
 
@@ -31,13 +33,15 @@ export default function SessionFilters({
   clearAll,
   clearCount,
   events,
+  players,
   playerGroups,
 }: SessionFiltersProps) {
   const playerGroupIds = criteria.playerGroupIds ?? [];
   const changePlayerGroups = (ids: (number | null)[]) =>
     change({ playerGroupIds: ids.length > 0 ? ids : undefined });
 
-  // One entry per active filter value. Each new filter adds its own here.
+  // One entry per active filter value. Each new filter adds its own here,
+  // except Players, whose picker draws its own chips.
   const chips: FilterChip[] = [];
   if (criteria.text !== undefined) {
     chips.push({
@@ -84,7 +88,14 @@ export default function SessionFilters({
       <SessionSearchBox key={clearCount} text={criteria.text} onChange={text => change({ text })} />
 
       <div className='flex flex-wrap items-center gap-2'>
-        {/* Filter controls. Players go here, before the Player Groups. */}
+        {/* Filter controls. */}
+        {players.length > 0 && (
+          <PlayerMultiSelect
+            players={players}
+            selectedIds={criteria.playerIds ?? []}
+            onChange={ids => change({ playerIds: ids.length > 0 ? ids : undefined })}
+          />
+        )}
         {playerGroups.length > 0 && (
           <PlayerGroupFilter playerGroups={playerGroups} selectedIds={playerGroupIds} onChange={changePlayerGroups} />
         )}

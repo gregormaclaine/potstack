@@ -28,6 +28,20 @@ function makeSession(overrides: Partial<UnifiedSession> & { id: number }): Unifi
   };
 }
 
+function makePlayer(playerId: number | null, playerName = `Player ${playerId}`): UnifiedSessionPlayer {
+  return {
+    playerId,
+    playerName,
+    group: null,
+    buyIn: null,
+    cashOut: null,
+    profit: null,
+    linkedUsername: null,
+    resolvedVia: null,
+    isInviter: false,
+  };
+}
+
 function makeEvent(overrides: Partial<PokerEvent> & { id: number }): PokerEvent {
   return {
     name: `Event ${overrides.id}`,
@@ -46,17 +60,7 @@ const HOME: PlayerGroup = { id: 3, name: 'Home', color: 'cyan' };
 
 /** One Player for each Player Group given, null being a Player without one. */
 function playersIn(...groups: (PlayerGroup | null)[]): UnifiedSessionPlayer[] {
-  return groups.map((group, i) => ({
-    playerId: i + 1,
-    playerName: `Player ${i + 1}`,
-    group,
-    buyIn: null,
-    cashOut: null,
-    profit: null,
-    linkedUsername: null,
-    resolvedVia: null,
-    isInviter: false,
-  }));
+  return groups.map((group, i) => ({ ...makePlayer(i + 1), group }));
 }
 
 describe('ordering', () => {
@@ -253,6 +257,69 @@ describe('date range filter', () => {
   });
 });
 
+describe('Player filter', () => {
+  const [tom, sarah, priya, neverPlayed] = [1, 2, 3, 4];
+  const sessions = [
+    makeSession({ id: 1, players: [makePlayer(tom), makePlayer(sarah), makePlayer(priya)] }),
+    makeSession({ id: 2, players: [makePlayer(tom)] }),
+    makeSession({ id: 3, players: [makePlayer(sarah), makePlayer(priya)] }),
+    makeSession({ id: 4 }),
+  ];
+  const matchingIds = (playerIds: number[], from = sessions) =>
+    listSessions(from, { page: 1, playerIds }).sessions.map(s => s.id);
+
+  it('keeps only sessions the selected Player played in', () => {
+    expect(matchingIds([tom])).toEqual([1, 2]);
+  });
+
+  it('requires every selected Player to have played', () => {
+    expect(matchingIds([tom, sarah])).toEqual([1]);
+    expect(matchingIds([priya, sarah])).toEqual([1, 3]);
+  });
+
+  it('matches nothing when a selected Player played in no session', () => {
+    expect(matchingIds([neverPlayed])).toEqual([]);
+    expect(matchingIds([tom, neverPlayed])).toEqual([]);
+  });
+
+  it("matches a Shared Session through the user's mapped Players, never through unmapped ones", () => {
+    const shared = [
+      makeSession({ id: 5, source: 'accepted', players: [makePlayer(tom, 'Tom'), makePlayer(null, 'Sarah')] }),
+      makeSession({ id: 6, source: 'accepted', players: [makePlayer(null, 'Tom')] }),
+    ];
+
+    expect(matchingIds([tom], shared)).toEqual([5]);
+    expect(matchingIds([tom, sarah], shared)).toEqual([]);
+  });
+
+  it('combines with an Event, a date range and free text as AND', () => {
+    const inEvent = { date: '2026-03-12T00:00:00.000Z', notes: 'Dodgy dealer', players: [makePlayer(tom)] };
+    const candidates = [
+      makeSession({ ...inEvent, id: 1 }),
+      makeSession({ ...inEvent, id: 2, players: [makePlayer(sarah)] }),
+      makeSession({ ...inEvent, id: 3, notes: null }),
+      makeSession({ ...inEvent, id: 4, date: '2026-03-11T00:00:00.000Z' }),
+      makeSession({ ...inEvent, id: 5, date: '2026-03-20T00:00:00.000Z' }),
+    ];
+    const criteria = { page: 1, playerIds: [tom], text: 'dealer', eventId: 7, from: '2026-03-12' };
+
+    expect(listSessions(candidates, criteria, [makeEvent({ id: 7 })]).sessions.map(s => s.id)).toEqual([1]);
+  });
+
+  it('combines with the Player Group filter as AND', () => {
+    const uniPlayers = playersIn(UNI, UNI);
+    const candidates = [
+      makeSession({ id: 1, players: uniPlayers }),
+      makeSession({ id: 2, players: uniPlayers.slice(0, 1) }),
+      makeSession({ id: 3, players: playersIn(WORK, WORK) }),
+    ];
+
+    expect(
+      listSessions(candidates, { page: 1, playerIds: [2], playerGroupIds: [UNI.id] }).sessions.map(s => s.id),
+    ).toEqual([1]);
+  });
+});
+
 describe('Player Group filter', () => {
   const sessions = [
     makeSession({ id: 1, players: playersIn(UNI, UNI, WORK) }),
@@ -408,6 +475,28 @@ describe('search text in the query parameters', () => {
   });
 });
 
+describe('Players in the query parameters', () => {
+  const players = [{ id: 1 }, { id: 2 }, { id: 3 }];
+
+  it('reads a comma-separated list, using the first value when repeated', () => {
+    expect(parseSessionCriteria({ players: '2' }, { players })).toEqual({ page: 1, playerIds: [2] });
+    expect(parseSessionCriteria({ players: '3,1' }, { players })).toEqual({ page: 1, playerIds: [3, 1] });
+    expect(parseSessionCriteria({ players: ['1,2', '3'] }, { players })).toEqual({ page: 1, playerIds: [1, 2] });
+  });
+
+  it('drops unknown, malformed and repeated ids but keeps the rest', () => {
+    expect(parseSessionCriteria({ players: '1,99,nope,,-2,2.5,1,3' }, { players }).playerIds).toEqual([1, 3]);
+  });
+
+  it.each([[undefined], [''], [[]], [','], ['99'], ['nope']])('is no filter when the parameter is %j', value => {
+    expect(hasActiveFilters(parseSessionCriteria({ players: value }, { players }))).toBe(false);
+  });
+
+  it('is no filter when the known Players are not given', () => {
+    expect(hasActiveFilters(parseSessionCriteria({ players: '1' }))).toBe(false);
+  });
+});
+
 describe('Event in the query parameters', () => {
   const events = [makeEvent({ id: 7 }), makeEvent({ id: 8 })];
 
@@ -491,12 +580,18 @@ describe('sessions page URL', () => {
     { page: 1 },
     { page: 4 },
     { page: 3, text: 'Tom & Sarah + 50% #1 café?' },
+    { page: 1, playerIds: [4] },
+    { page: 2, playerIds: [5, 4], eventId: 7 },
     { page: 1, eventId: 7 },
     { page: 1, from: '2026-03-01' },
     { page: 2, playerGroupIds: [2, null] },
     { page: 2, text: 'vic', eventId: 7, from: '2026-03-01', to: '2026-03-31' },
   ])('reads back to the same criteria: %j', criteria => {
-    const known = { events: [makeEvent({ id: 7 })], playerGroups: [UNI, WORK] };
+    const known = {
+      events: [makeEvent({ id: 7 })],
+      players: [{ id: 4 }, { id: 5 }],
+      playerGroups: [UNI, WORK],
+    };
 
     expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)), known)).toEqual(criteria);
   });

@@ -24,6 +24,8 @@ export interface SessionCriteria {
   page: number;
   /** Words that must all appear in the Notes or location. Trimmed, never empty. */
   text?: string;
+  /** The user's Players who must all have played. No duplicates, never empty. */
+  playerIds?: number[];
   /** Player Groups of which any must be a Predominant Group of the session, null being "Ungrouped". Never empty. */
   playerGroupIds?: (number | null)[];
   /** The Event whose date range sessions must fall within. */
@@ -81,6 +83,7 @@ function parseDay(value: string | undefined): string | undefined {
 
 /** The user's own records that a URL may name. Ids of anything else are dropped. */
 export interface KnownFilterOptions {
+  players?: { id: number }[];
   events?: { id: number }[];
   playerGroups?: { id: number }[];
 }
@@ -90,6 +93,7 @@ export function parseSessionCriteria(params: SessionQueryParams, known: KnownFil
   return {
     page: parsePage(firstValue(params.page)),
     text: firstValue(params.q)?.trim() || undefined,
+    playerIds: parseList(firstValue(params.players), item => parseKnownId(item, known.players ?? [])),
     playerGroupIds: parseList(firstValue(params.playerGroups), item =>
       item === UNGROUPED_PARAM ? null : parseKnownId(item, known.playerGroups ?? []),
     ),
@@ -103,6 +107,7 @@ export function parseSessionCriteria(params: SessionQueryParams, known: KnownFil
 export function sessionsHref(criteria: SessionCriteria): string {
   const params = new URLSearchParams();
   if (criteria.text !== undefined) params.set('q', criteria.text);
+  if (criteria.playerIds !== undefined) params.set('players', criteria.playerIds.join(','));
   if (criteria.playerGroupIds !== undefined) {
     params.set('playerGroups', criteria.playerGroupIds.map(id => id ?? UNGROUPED_PARAM).join(','));
   }
@@ -248,6 +253,11 @@ function matchesEvent(session: UnifiedSession, event: PokerEvent | undefined): b
   return day >= dayOf(event.startDate) && day <= dayOf(event.endDate);
 }
 
+/** A recorder's Player with no mapping to one of the user's has a null `playerId`, so never counts. */
+function matchesPlayers(session: UnifiedSession, playerIds: number[]): boolean {
+  return playerIds.every(id => session.players.some(player => player.playerId === id));
+}
+
 /** Uses the rule behind the chips in the list, so that every match shows a chip for a selected Player Group. */
 function matchesPlayerGroups(session: UnifiedSession, playerGroupIds: (number | null)[]): boolean {
   return getSessionPredominantGroups(session.players).some(group => playerGroupIds.includes(group.id));
@@ -256,6 +266,7 @@ function matchesPlayerGroups(session: UnifiedSession, playerGroupIds: (number | 
 /** Whether a session passes every active filter. */
 function matchesFilters(session: UnifiedSession, criteria: SessionCriteria, events: PokerEvent[]): boolean {
   if (criteria.text !== undefined && !matchesText(session, criteria.text)) return false;
+  if (criteria.playerIds !== undefined && !matchesPlayers(session, criteria.playerIds)) return false;
   if (criteria.playerGroupIds !== undefined && !matchesPlayerGroups(session, criteria.playerGroupIds)) return false;
   if (criteria.eventId !== undefined && !matchesEvent(session, events.find(e => e.id === criteria.eventId))) return false;
   if (criteria.from !== undefined && dayOf(session.date) < criteria.from) return false;
