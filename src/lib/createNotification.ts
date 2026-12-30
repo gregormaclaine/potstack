@@ -16,8 +16,10 @@ interface NotificationBase {
 interface WithLink     { linkId: number }
 interface WithInvite   { inviteId: number }
 interface WithSession  { sessionId: number }
+interface WithBackfillShare { backfillShareId: number }
 
-type CreateNotificationArgs = NotificationBase & Partial<WithLink & WithInvite & WithSession>;
+type CreateNotificationArgs = NotificationBase &
+  Partial<WithLink & WithInvite & WithSession & WithBackfillShare>;
 
 /** Adds a Notification to the recipient's feed and, if they didn't cause it, pushes it to them. */
 export async function createNotification(args: CreateNotificationArgs): Promise<void> {
@@ -30,6 +32,7 @@ export async function createNotification(args: CreateNotificationArgs): Promise<
       linkId:    args.linkId   ?? null,
       inviteId:  args.inviteId ?? null,
       sessionId: args.sessionId ?? null,
+      backfillShareId: args.backfillShareId ?? null,
       ...(args.createdAt ? { createdAt: args.createdAt } : {}),
     },
     select: { id: true },

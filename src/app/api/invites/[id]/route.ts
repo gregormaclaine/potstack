@@ -93,6 +93,7 @@ export async function PATCH(
     include: {
       session: { select: { date: true, location: true, userId: true, user: { select: { username: true } } } },
       invitee: { select: { username: true } },
+      backfillShare: { select: { status: true } },
     },
   });
 
@@ -104,6 +105,13 @@ export async function PATCH(
   }
   if (invite.status !== "PENDING") {
     return NextResponse.json({ error: "Invite is not pending" }, { status: 400 });
+  }
+  // A Session Invite in a Backfill Share is answered with the rest of it, never alone.
+  if (invite.backfillShare?.status === "PENDING") {
+    return NextResponse.json(
+      { error: "This invite is part of a Backfill Share and is answered through it" },
+      { status: 409 },
+    );
   }
 
   const sessionDate          = invite.session.date.toISOString();

@@ -54,6 +54,12 @@ export function decidePush({
         body: `@${data.otherUsername} declined your session from ${formatSessionDay(data.sessionDate)}`,
       };
 
+    case 'backfill_share_received':
+      return {
+        title: 'Past sessions shared',
+        body: `@${data.senderUsername} shared ${countPastSessions(data.sessionCount)} with you`,
+      };
+
     // These only ever record the recipient's own action.
     case 'link_rejected_received':
     case 'session_invite_accepted_by_me':
@@ -70,4 +76,8 @@ export function decidePush({
 /** Session dates are stored as midnight UTC, so drop the time to keep the day right in any server timezone. */
 function formatSessionDay(isoDate: string): string {
   return formatDate(isoDate.slice(0, 10), 'd MMM');
+}
+
+function countPastSessions(count: number): string {
+  return `${count} past ${count === 1 ? 'session' : 'sessions'}`;
 }

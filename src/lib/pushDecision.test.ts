@@ -38,6 +38,7 @@ const notifications: { [T in NotificationType]: DataOf<T> } = {
   },
   session_invite_rejected: { type: 'session_invite_rejected', otherUsername: 'sam', ...session },
   session_invite_rejected_by_me: { type: 'session_invite_rejected_by_me', otherUsername: 'sam', ...session },
+  backfill_share_received: { type: 'backfill_share_received', senderUsername: 'sam', sessionCount: 12 },
 };
 
 const everyNotification = Object.values(notifications);
@@ -56,6 +57,7 @@ describe('decidePush', () => {
     ['session_invite_received', '@sam shared a session with you from 12 Dec'],
     ['session_invite_accepted', '@sam accepted your session from 12 Dec'],
     ['session_invite_rejected', '@sam declined your session from 12 Dec'],
+    ['backfill_share_received', '@sam shared 12 past sessions with you'],
   ])('tells the recipient what the other user did: %s', (type, body) => {
     const push = pushFromSamToAlex(notifications[type]);
 
@@ -77,6 +79,18 @@ describe('decidePush', () => {
     const lockScreen = `${push.title} ${push.body}`;
     expect(lockScreen).not.toMatch(/4,?321|9,?876|5,?555/);
     expect(lockScreen).not.toMatch(/\p{Currency_Symbol}/u);
+  });
+
+  it('says "session" for a Backfill Share of a single Session', () => {
+    const push = pushFromSamToAlex({ ...notifications.backfill_share_received, sessionCount: 1 });
+
+    expect(push?.body).toBe('@sam shared 1 past session with you');
+  });
+
+  it.each(everyNotification)('never shows a currency symbol: $type', data => {
+    const push = pushFromSamToAlex(data);
+
+    if (push) expect(`${push.title} ${push.body}`).not.toMatch(/\p{Currency_Symbol}/u);
   });
 
   it.each(everyNotification)('does not push a user their own action: $type', data => {

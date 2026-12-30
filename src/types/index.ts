@@ -218,7 +218,8 @@ export type NotificationType =
   | 'session_invite_accepted' // shown to session owner
   | 'session_invite_accepted_by_me' // shown to the invitee who accepted
   | 'session_invite_rejected' // shown to session owner
-  | 'session_invite_rejected_by_me'; // shown to the invitee who rejected
+  | 'session_invite_rejected_by_me' // shown to the invitee who rejected
+  | 'backfill_share_received'; // shown to the recipient of a Backfill Share
 
 export type LinkRequestReceivedData = { requesterUsername: string; playerName: string };
 export type LinkAcceptedData = { otherUsername: string; myPlayerName: string };
@@ -256,6 +257,9 @@ export type SessionInviteRejectedByMeData = {
   sessionLocation: string | null;
 };
 
+/** `sessionCount` is how many Sessions the Backfill Share held when it was sent. */
+export type BackfillShareReceivedData = { senderUsername: string; sessionCount: number };
+
 export type NotificationData =
   | ({ type: 'link_request_received' } & LinkRequestReceivedData)
   | ({ type: 'link_accepted' } & LinkAcceptedData)
@@ -266,7 +270,8 @@ export type NotificationData =
   | ({ type: 'session_invite_accepted' } & SessionInviteAcceptedData)
   | ({ type: 'session_invite_accepted_by_me' } & SessionInviteAcceptedByMeData)
   | ({ type: 'session_invite_rejected' } & SessionInviteRejectedData)
-  | ({ type: 'session_invite_rejected_by_me' } & SessionInviteRejectedByMeData);
+  | ({ type: 'session_invite_rejected_by_me' } & SessionInviteRejectedByMeData)
+  | ({ type: 'backfill_share_received' } & BackfillShareReceivedData);
 
 export interface CumulativePlayerPoint {
   sessionIndex: number;
@@ -300,9 +305,11 @@ export interface NotificationRow {
   sessionId: number | null;
   linkId: number | null;
   inviteId: number | null;
+  backfillShareId: number | null;
   // Live FK status — null means the record was deleted
   link: { status: string } | null;
   invite: { status: string } | null;
+  backfillShare: { status: string } | null;
 }
 
 export interface PokerEvent {
