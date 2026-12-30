@@ -142,7 +142,7 @@ export default function BreakdownsView({ sessions, playerGroupMap, groups }: Bre
                 <span className='block'>
                   <span className='font-semibold text-zinc-200'>By Player</span> only shows players who have
                   appeared in at least 3 of your sessions.
-                </span>
+                </span>{' '}
                 <span className='mt-1 block'>
                   <span className='font-semibold text-zinc-200'>By Group</span> includes a session under a group
                   when at least half of the grouped players in that session belong to it.
