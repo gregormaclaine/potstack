@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { clsx } from "clsx";
 import Badge from "@/components/ui/Badge";
 import CumulativeProfitByPlayerChart from "@/components/breakdowns/CumulativeProfitByPlayerChart";
-import { GROUP_COLORS } from "@/components/players/PlayerList";
+import { getGroupColor } from "@/components/players/PlayerList";
 import PlayerMultiSelect from "@/components/players/PlayerMultiSelect";
 import {
   getSessionsForGroup,
@@ -346,7 +346,7 @@ export default function GroupSessionsView({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-zinc-500 mr-1">Group</span>
           {groups.map((g) => {
-            const colors = GROUP_COLORS[g.color] ?? GROUP_COLORS.zinc;
+            const colors = getGroupColor(g.color);
             const isSelected = selectedGroupId === g.id;
             return (
               <button

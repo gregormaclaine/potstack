@@ -2,8 +2,9 @@
 
 import clsx from 'clsx';
 import { getEventColor } from '@/components/events/eventColors';
+import { FILTER_TRIGGER_CLASS, filterOptionClass } from '@/components/ui/filterClasses';
+import { usePopover } from '@/hooks/usePopover';
 import type { PokerEvent } from '@/types';
-import { usePopover } from './usePopover';
 
 interface EventFilterProps {
   events: PokerEvent[];
@@ -21,19 +22,13 @@ export default function EventFilter({ events, selectedId, onChange }: EventFilte
     if (eventId !== selectedId) onChange(eventId);
   }
 
-  const optionClass = (isSelected: boolean) =>
-    clsx(
-      'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-zinc-800',
-      isSelected ? 'font-medium text-zinc-100' : 'text-zinc-300',
-    );
-
   return (
     <div ref={containerRef} className='relative'>
       <button
         type='button'
         aria-expanded={open}
         onClick={() => setOpen(isOpen => !isOpen)}
-        className='flex max-w-56 items-center gap-2 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500'
+        className={clsx(FILTER_TRIGGER_CLASS, 'max-w-56')}
       >
         {selected && <span className={clsx('h-2 w-2 shrink-0 rounded-full', getEventColor(selected.color).dot)} />}
         <span className='truncate'>{selected?.name ?? 'All Events'}</span>
@@ -46,7 +41,7 @@ export default function EventFilter({ events, selectedId, onChange }: EventFilte
               type='button'
               aria-pressed={selectedId === undefined}
               onClick={() => select(undefined)}
-              className={optionClass(selectedId === undefined)}
+              className={filterOptionClass(selectedId === undefined)}
             >
               All Events
             </button>
@@ -57,7 +52,7 @@ export default function EventFilter({ events, selectedId, onChange }: EventFilte
                 type='button'
                 aria-pressed={event.id === selectedId}
                 onClick={() => select(event.id)}
-                className={optionClass(event.id === selectedId)}
+                className={filterOptionClass(event.id === selectedId)}
               >
                 <span className={clsx('h-2 w-2 shrink-0 rounded-full', getEventColor(event.color).dot)} />
                 <span className='truncate'>{event.name}</span>

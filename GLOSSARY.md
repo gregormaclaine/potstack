@@ -37,6 +37,9 @@ _Avoid_: Group (unqualified), circle, table
 A **Player Group** that accounts for at least half of the grouped **Players** in a **Session**. A **Session** has at most two, and this is what it means for a **Session** to be "in" a **Player Group**.
 _Avoid_: Session group
 
+**Ungrouped**:
+The state of a **Player** with no **Player Group**, and of a **Session** in which more than half of the **Players** have none.
+
 ### Notifications
 
 **Notification**:

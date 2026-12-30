@@ -4,7 +4,7 @@ import type { PokerEvent, UnifiedSession } from '@/types';
 const PAGE_SIZE = 20;
 
 /** Stands for "Ungrouped" among the Player Group ids in the URL. */
-const UNGROUPED_PARAM = 'ungrouped';
+export const UNGROUPED_PARAM = 'ungrouped';
 
 /** Most characters shown in a search snippet. */
 const SNIPPET_LENGTH = 140;
@@ -73,9 +73,12 @@ function parseList<T>(value: string | undefined, parseItem: (item: string) => T 
   return items.length > 0 ? [...new Set(items)] : undefined;
 }
 
-/** Accepts only a real calendar day written as `YYYY-MM-DD`. */
-function parseDay(value: string | undefined): string | undefined {
-  if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+/**
+ * Accepts only a real calendar day written as `YYYY-MM-DD`. A year with a leading zero is one still being
+ * typed, as a date input passes through 0002, 0020 and 0202 on the way to 2026.
+ */
+export function parseDay(value: string | undefined): string | undefined {
+  if (value === undefined || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return undefined;
   // Days such as 30 February roll over into the next month rather than being invalid.
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : undefined;
@@ -247,8 +250,8 @@ function dayOf(date: string): string {
   return date.slice(0, 10);
 }
 
-function matchesEvent(session: UnifiedSession, event: PokerEvent | undefined): boolean {
-  if (event === undefined) return false;
+/** Whether a session's date falls inside an Event, first and last days included. */
+export function isInEvent(session: UnifiedSession, event: PokerEvent): boolean {
   const day = dayOf(session.date);
   return day >= dayOf(event.startDate) && day <= dayOf(event.endDate);
 }
@@ -268,7 +271,9 @@ function matchesFilters(session: UnifiedSession, criteria: SessionCriteria, even
   if (criteria.text !== undefined && !matchesText(session, criteria.text)) return false;
   if (criteria.playerIds !== undefined && !matchesPlayers(session, criteria.playerIds)) return false;
   if (criteria.playerGroupIds !== undefined && !matchesPlayerGroups(session, criteria.playerGroupIds)) return false;
-  if (criteria.eventId !== undefined && !matchesEvent(session, events.find(e => e.id === criteria.eventId))) return false;
+  if (criteria.eventId !== undefined && !events.some(e => e.id === criteria.eventId && isInEvent(session, e))) {
+    return false;
+  }
   if (criteria.from !== undefined && dayOf(session.date) < criteria.from) return false;
   if (criteria.to !== undefined && dayOf(session.date) > criteria.to) return false;
   return true;

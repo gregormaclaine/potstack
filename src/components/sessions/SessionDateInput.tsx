@@ -1,6 +1,7 @@
 'use client';
 
-import { useDebouncedDraft } from './useDebouncedDraft';
+import { useDebouncedDraft } from '@/hooks/useDebouncedDraft';
+import { parseDay } from '@/lib/session-filtering';
 
 interface SessionDateInputProps {
   label: string;
@@ -12,8 +13,10 @@ interface SessionDateInputProps {
 }
 
 export default function SessionDateInput({ label, day, min, max, onChange }: SessionDateInputProps) {
-  // Typing a year passes through valid dates such as 0002-03-01, so wait for the user to finish.
-  const [draft, setDraft] = useDebouncedDraft(day, onChange);
+  // While a year is being typed the draft is not a day to filter by, so the current filter stays.
+  const [draft, setDraft] = useDebouncedDraft(day, value => {
+    if (value === undefined || parseDay(value) !== undefined) onChange(value);
+  });
 
   return (
     <label className='flex items-center gap-2 text-xs text-zinc-500'>

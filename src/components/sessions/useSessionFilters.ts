@@ -1,6 +1,6 @@
 'use client';
 
-import { useOptimistic, useState, useTransition } from 'react';
+import { startTransition, useOptimistic, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sessionsHref, type SessionCriteria } from '@/lib/session-filtering';
 
@@ -17,7 +17,6 @@ export interface SessionFilterState {
 /** Holds the sessions page filters in the URL. Every change replaces the URL and returns to page 1. */
 export function useSessionFilters(urlCriteria: SessionCriteria): SessionFilterState {
   const router = useRouter();
-  const [, startTransition] = useTransition();
   // Building on the pending criteria stops two quick changes from undoing each other.
   const [criteria, setCriteria] = useOptimistic(urlCriteria);
   const [clearCount, setClearCount] = useState(0);
