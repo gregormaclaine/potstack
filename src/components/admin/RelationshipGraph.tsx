@@ -384,10 +384,11 @@ export default function RelationshipGraph() {
               Min sessions
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 value={threshold}
                 onChange={(e) => setThreshold(Math.max(0, parseInt(e.target.value) || 0))}
-                className="rounded px-2 py-1.5 bg-zinc-900 border border-zinc-600 text-zinc-100 text-sm"
+                className="rounded px-2 py-1.5 bg-zinc-900 border border-zinc-600 text-zinc-100 text-base sm:text-sm"
               />
             </label>
             <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer select-none">

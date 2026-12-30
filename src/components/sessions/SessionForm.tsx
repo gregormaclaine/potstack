@@ -270,11 +270,26 @@ export default function SessionForm({
     }
   }
 
+  // Enter never submits, so a half-filled Session isn't recorded by accident.
+  // On touch, the keyboard's "done" key closes the keyboard instead.
+  function handleKeyDown(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== "Enter") return;
+    const handledByField = e.defaultPrevented;
+    e.preventDefault();
+    if (
+      !handledByField &&
+      e.target instanceof HTMLInputElement &&
+      window.matchMedia("(pointer: coarse)").matches
+    ) {
+      e.target.blur();
+    }
+  }
+
   return (
     <>
       <form
         onSubmit={handleSubmit}
-        onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+        onKeyDown={handleKeyDown}
         className="space-y-6"
       >
         {/* Date & Location */}
@@ -284,6 +299,7 @@ export default function SessionForm({
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
+            enterKeyHint="done"
             required
           />
           <Input
@@ -291,6 +307,7 @@ export default function SessionForm({
             type="text"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            enterKeyHint="done"
             placeholder="e.g. Mike's place"
           />
         </div>
@@ -300,6 +317,7 @@ export default function SessionForm({
           type="text"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
+          enterKeyHint="done"
           placeholder="Any notes about this session..."
         />
 
@@ -318,6 +336,7 @@ export default function SessionForm({
                 <input
                   type="text"
                   inputMode="decimal"
+                  enterKeyHint="done"
                   required
                   value={rawBuyIn}
                   onChange={(e) => {
@@ -331,7 +350,7 @@ export default function SessionForm({
                     setRawBuyIn(String(final));
                     setMyBuyIn(final);
                   }}
-                  className="w-full rounded-md border border-zinc-700 bg-zinc-800 py-2 pl-7 pr-3 text-right text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-md border border-zinc-700 bg-zinc-800 py-2 pl-7 pr-3 text-right text-base sm:text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
             </div>
@@ -346,6 +365,7 @@ export default function SessionForm({
                 <input
                   type="text"
                   inputMode="decimal"
+                  enterKeyHint="done"
                   required
                   value={rawCashOut}
                   onChange={(e) => {
@@ -359,7 +379,7 @@ export default function SessionForm({
                     setRawCashOut(String(final));
                     setMyCashOut(final);
                   }}
-                  className="w-full rounded-md border border-zinc-700 bg-zinc-800 py-2 pl-7 pr-3 text-right text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-md border border-zinc-700 bg-zinc-800 py-2 pl-7 pr-3 text-right text-base sm:text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
             </div>

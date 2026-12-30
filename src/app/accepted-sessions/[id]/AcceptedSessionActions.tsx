@@ -80,7 +80,7 @@ export default function AcceptedSessionActions({
               value={localLocation}
               onChange={(e) => setLocalLocation(e.target.value)}
               placeholder={originalLocation ?? "Add location…"}
-              className="flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-base sm:text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
             <Button size="sm" onClick={saveLocation} disabled={savingLocation}>
               {savingLocation ? "Saving…" : "Save"}
@@ -103,7 +103,7 @@ export default function AcceptedSessionActions({
               onChange={(e) => setLocalNotes(e.target.value)}
               placeholder={originalNotes ?? "Add your notes…"}
               rows={3}
-              className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
             <div className="flex gap-2">
               <Button size="sm" onClick={saveNotes} disabled={savingNotes}>
