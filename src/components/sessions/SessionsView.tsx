@@ -17,6 +17,7 @@ import { formatDate } from "@/lib/formatters";
 import { hasActiveFilters, sessionsHref, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import type { UnifiedSession, PokerEvent } from "@/types";
+import SearchSnippets from "./SearchSnippets";
 import SessionFilters from "./SessionFilters";
 import { useSessionFilters } from "./useSessionFilters";
 
@@ -39,8 +40,10 @@ function GroupChip({ group }: { group: SessionGroupLabel }) {
 
 const SCROLL_KEY = "sessions_scroll";
 
-function SessionRow({ session, onEdit, onDelete, onRemove }: {
+function SessionRow({ session, searchText, onEdit, onDelete, onRemove }: {
   session: UnifiedSession;
+  /** The active free-text search, if any. */
+  searchText?: string;
   onEdit: (id: number) => void;
   onDelete: (id: number) => void;
   onRemove: (id: number) => void;
@@ -84,6 +87,7 @@ function SessionRow({ session, onEdit, onDelete, onRemove }: {
             </div>
           );
         })()}
+        {searchText !== undefined && <SearchSnippets session={session} text={searchText} />}
       </td>
       <td className="hidden px-4 py-3 text-right text-sm text-zinc-400 sm:table-cell">{opponentCount}</td>
       <td className="hidden px-4 py-3 text-right text-sm text-zinc-400 sm:table-cell">{formatCurrency(session.buyIn)}</td>
@@ -398,7 +402,7 @@ export default function SessionsView({ criteria, result, initialEvents }: Sessio
                 {TABLE_HEADER}
                 <tbody className="divide-y divide-zinc-800">
                   {group.sessions.map((s) => (
-                    <SessionRow key={`${s.source}-${s.id}`} session={s} onEdit={handleEditSession} onDelete={setDeletingId} onRemove={setRemovingId} />
+                    <SessionRow key={`${s.source}-${s.id}`} session={s} searchText={criteria.text} onEdit={handleEditSession} onDelete={setDeletingId} onRemove={setRemovingId} />
                   ))}
                 </tbody>
               </table>

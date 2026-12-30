@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getSearchSnippets,
   hasActiveFilters,
   listSessions,
   parseSessionCriteria,
@@ -228,6 +229,69 @@ describe('date range filter', () => {
 
     expect(idsFor({ text: 'dodgy', eventId: 7 }, [event])).toEqual([2, 4]);
     expect(idsFor({ text: 'dodgy', eventId: 7, from: '2026-03-12' }, [event])).toEqual([2]);
+  });
+});
+
+describe('search snippets', () => {
+  /** Snippets as text, with matched parts in [brackets] and cut ends as an ellipsis. */
+  const snippets = (text: string, session: Partial<UnifiedSession>) =>
+    getSearchSnippets(makeSession({ id: 1, ...session }), text).map(({ field, parts, cutBefore, cutAfter }) => {
+      const body = parts.map(part => (part.matched ? `[${part.text}]` : part.text)).join('');
+      return `${field}: ${cutBefore ? '…' : ''}${body}${cutAfter ? '…' : ''}`;
+    });
+
+  it('marks every occurrence of every word, ignoring case but keeping the original text', () => {
+    expect(snippets('DEALER dodgy', { notes: 'Dodgy dealer, very dodgy' })).toEqual([
+      'notes: [Dodgy] [dealer], very [dodgy]',
+    ]);
+  });
+
+  it('shows only the fields that contain a searched word', () => {
+    expect(snippets('vic', { notes: 'Quiet night', location: 'The Vic' })).toEqual(['location: The [Vic]']);
+    expect(snippets('vic dodgy', { notes: 'Dodgy dealer', location: 'The Vic' })).toEqual([
+      'notes: [Dodgy] dealer',
+      'location: The [Vic]',
+    ]);
+    expect(snippets('vic', {})).toEqual([]);
+  });
+
+  it('merges overlapping and touching matches', () => {
+    expect(snippets('deal ealer', { notes: 'dealer' })).toEqual(['notes: [dealer]']);
+    expect(snippets('ana', { notes: 'banana' })).toEqual(['notes: b[anana]']);
+  });
+
+  it('highlights the right characters when lower-casing changes the length of the text', () => {
+    expect(snippets('dealer', { notes: 'İİİ 🃏 Dealer' })).toEqual(['notes: İİİ 🃏 [Dealer]']);
+  });
+
+  it('keeps markup characters as ordinary text', () => {
+    expect(snippets('bold', { notes: '<b>bold</b> & more' })).toEqual(['notes: <b>[bold]</b> & more']);
+  });
+
+  it('uses the Notes the user sees on a Shared Session', () => {
+    expect(snippets('bluff', { source: 'accepted', notes: 'My best bluff' })).toEqual(['notes: My best [bluff]']);
+  });
+
+  it('cuts long Notes around the first match, at word boundaries', () => {
+    const filler = 'word '.repeat(100).trim();
+    const [snippet] = snippets('dodgy', { notes: `${filler} dodgy dealer ${filler} dodgy` });
+
+    expect(snippet).toMatch(/^notes: …(word )+\[dodgy\] dealer( word)+…$/);
+    expect(snippet.length).toBeLessThan(180);
+  });
+
+  it('only marks a cut on the side where text was left out', () => {
+    const filler = 'word '.repeat(100).trim();
+
+    expect(snippets('dodgy', { notes: `dodgy ${filler}` })[0]).toMatch(/^notes: \[dodgy\]( word)+…$/);
+    expect(snippets('dodgy', { notes: `${filler} dodgy` })[0]).toMatch(/^notes: …(word )+\[dodgy\]$/);
+  });
+
+  it('still shows the match when long Notes have no spaces to cut at', () => {
+    const [snippet] = snippets('dodgy', { notes: `${'x'.repeat(300)}dodgy${'y'.repeat(300)}` });
+
+    expect(snippet).toMatch(/^notes: …x+\[dodgy\]y+…$/);
+    expect(snippet.length).toBeLessThan(180);
   });
 });
 
