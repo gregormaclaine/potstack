@@ -64,18 +64,27 @@ export interface BackfillShareOnLinkAccept {
 /** The parts of a Player Link that decide which Backfill Shares its acceptance starts. */
 export interface AcceptedLinkChoices {
   ownerUserId: number;
+  linkedUserId: number;
   /** The requester's choice, stored on the Player Link when they asked for it. */
   backfillShareOnAccept: boolean;
 }
 
 /**
- * The Backfill Shares that accepting this Player Link starts. Each is still
- * subject to something being eligible at that moment.
+ * The Backfill Shares that accepting this Player Link starts: the requester's if
+ * they chose one when asking, and the acceptor's if they chose one on accepting.
+ * The two are independent, and each is still subject to something being eligible
+ * at that moment.
  */
-export function backfillSharesOnLinkAccept(link: AcceptedLinkChoices): BackfillShareOnLinkAccept[] {
+export function backfillSharesOnLinkAccept(
+  link: AcceptedLinkChoices,
+  acceptorBackfillShare: boolean,
+): BackfillShareOnLinkAccept[] {
   const shares: BackfillShareOnLinkAccept[] = [];
   if (link.backfillShareOnAccept) {
     shares.push({ senderUserId: link.ownerUserId, startedFrom: 'link_request' });
+  }
+  if (acceptorBackfillShare) {
+    shares.push({ senderUserId: link.linkedUserId, startedFrom: 'link_accept' });
   }
   return shares;
 }

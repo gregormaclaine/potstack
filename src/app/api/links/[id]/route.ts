@@ -57,8 +57,13 @@ export async function PATCH(
   const userId = Number(session.user.id);
 
   const { id } = await params;
-  const body: { action: "accept" | "reject"; targetPlayerId?: number; newPlayerName?: string } =
-    await request.json();
+  const body: {
+    action: "accept" | "reject";
+    targetPlayerId?: number;
+    newPlayerName?: string;
+    /** The acceptor's choice to Backfill Share their own Sessions back to the requester. */
+    backfillShare?: boolean;
+  } = await request.json();
 
   const link = await prisma.playerLink.findUnique({
     where: { id: Number(id) },
@@ -182,13 +187,14 @@ export async function PATCH(
 
   captureEvent(session.user.name ?? `userId[${userId}]`, "link accepted", {
     link_id: Number(id),
+    backfill_share: body.backfillShare === true,
   });
 
   // The Backfill Shares chosen for this link, each from whatever is eligible now and
   // each with its own Notification, Push and tracking event. The link is already
   // accepted, so one that fails is logged, not returned: its sender can still send it
   // from the accepted link.
-  for (const share of backfillSharesOnLinkAccept(link)) {
+  for (const share of backfillSharesOnLinkAccept(link, body.backfillShare === true)) {
     try {
       await createBackfillShare({ linkId: link.id, ...share });
     } catch (error) {

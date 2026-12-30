@@ -104,13 +104,34 @@ describe('backfillShareParties', () => {
 });
 
 describe('backfillSharesOnLinkAccept', () => {
+  const SAM = 1;
+  const ALEX = 2;
+
+  /** Sam requested the link, and Alex is accepting it. */
+  function link(backfillShareOnAccept: boolean) {
+    return { ownerUserId: SAM, linkedUserId: ALEX, backfillShareOnAccept };
+  }
+
   it('starts the requester\'s Backfill Share when they ticked the box on their link request', () => {
-    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: true })).toEqual([
-      { senderUserId: 1, startedFrom: 'link_request' },
+    expect(backfillSharesOnLinkAccept(link(true), false)).toEqual([
+      { senderUserId: SAM, startedFrom: 'link_request' },
     ]);
   });
 
-  it('starts none when the requester left the box unticked', () => {
-    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: false })).toEqual([]);
+  it('starts none when neither the requester nor the acceptor ticked the box', () => {
+    expect(backfillSharesOnLinkAccept(link(false), false)).toEqual([]);
+  });
+
+  it('starts the acceptor\'s Backfill Share back to the requester when they ticked the box on accepting', () => {
+    expect(backfillSharesOnLinkAccept(link(false), true)).toEqual([
+      { senderUserId: ALEX, startedFrom: 'link_accept' },
+    ]);
+  });
+
+  it('starts one each way when both ticked the box, each on its own', () => {
+    expect(backfillSharesOnLinkAccept(link(true), true)).toEqual([
+      { senderUserId: SAM, startedFrom: 'link_request' },
+      { senderUserId: ALEX, startedFrom: 'link_accept' },
+    ]);
   });
 });
