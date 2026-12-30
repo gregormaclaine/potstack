@@ -54,6 +54,76 @@ export function backfillShareParties(link: BackfillShareLink, senderUserId: numb
     : { ok: true, senderPlayerId: link.linkedPlayerId, recipientUserId: link.ownerUserId };
 }
 
+/** A pending Session Invite inside a Backfill Share. */
+export interface BackfillShareInvite {
+  inviteId: number;
+  sessionId: number;
+}
+
+/** The Session Invites the recipient chose to accept: all of them, or the ones named. */
+export type BackfillShareSelection = 'all' | number[];
+
+export interface BackfillShareAnswer<T extends BackfillShareInvite> {
+  accepted: T[];
+  declined: T[];
+  summary: { acceptedCount: number; totalCount: number };
+}
+
+/**
+ * Turns the recipient's selection into the Session Invites to accept and to decline.
+ * Everything not selected is declined. Only the Session Invites still pending count:
+ * one whose Session was deleted is gone, and a selection naming it is ignored.
+ *
+ * A Session the recipient already has as a Shared Session (through another Player
+ * Link) cannot become one twice, so it is declined whatever the selection says.
+ */
+export function answerBackfillShare<T extends BackfillShareInvite>(
+  pendingInvites: T[],
+  selection: BackfillShareSelection,
+  alreadySharedSessionIds: Iterable<number> = [],
+): BackfillShareAnswer<T> {
+  const selected = selection === 'all' ? null : new Set(selection);
+  const alreadyShared = new Set(alreadySharedSessionIds);
+
+  const accepted: T[] = [];
+  const declined: T[] = [];
+  for (const invite of pendingInvites) {
+    const isSelected = selected === null || selected.has(invite.inviteId);
+    (isSelected && !alreadyShared.has(invite.sessionId) ? accepted : declined).push(invite);
+  }
+
+  return {
+    accepted,
+    declined,
+    summary: { acceptedCount: accepted.length, totalCount: pendingInvites.length },
+  };
+}
+
+export type CanAnswerBackfillShare =
+  | { ok: true }
+  | { ok: false; reason: 'not_recipient' | 'already_answered' };
+
+/** Whether this user can answer this Backfill Share: only its recipient, and only once. */
+export function canAnswerBackfillShare(
+  backfillShare: { status: string; recipientUserId: number },
+  userId: number,
+): CanAnswerBackfillShare {
+  if (backfillShare.recipientUserId !== userId) return { ok: false, reason: 'not_recipient' };
+  if (backfillShare.status !== 'PENDING') return { ok: false, reason: 'already_answered' };
+  return { ok: true };
+}
+
+/**
+ * How much of a Backfill Share was accepted, worded to follow "accepted": "9 of the 12
+ * past sessions". Never mentions money, so it is safe in a Push.
+ */
+export function describeAcceptedOfBackfillShare(acceptedCount: number, totalCount: number): string {
+  const sessions = `${totalCount} past ${totalCount === 1 ? 'session' : 'sessions'}`;
+  if (acceptedCount === 0) return `none of the ${sessions}`;
+  if (acceptedCount < totalCount) return `${acceptedCount} of the ${sessions}`;
+  return totalCount === 1 ? `the ${sessions}` : `all ${sessions}`;
+}
+
 /** A Backfill Share to create once a Player Link has been accepted. */
 export interface BackfillShareOnLinkAccept {
   /** Whose Owned Sessions are Shared. */
