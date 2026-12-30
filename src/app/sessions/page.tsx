@@ -17,15 +17,15 @@ export default async function SessionsPage({ searchParams }: PageProps) {
   const userSession = await auth();
   const userId = Number(userSession!.user!.id);
 
-  const criteria = parseSessionCriteria(await searchParams);
-
-  const [allSessions, rawEvents, pendingInviteCount] = await Promise.all([
+  const [params, allSessions, rawEvents, pendingInviteCount] = await Promise.all([
+    searchParams,
     fetchAllForUser(userId),
     prisma.event.findMany({ where: { userId }, orderBy: { startDate: 'desc' } }),
     prisma.sessionInvite.count({ where: { inviteeId: userId, status: 'PENDING' } }),
   ]);
 
-  const { sessions, totalCount, page, totalPages } = listSessions(allSessions, criteria);
+  const criteria = parseSessionCriteria(params);
+  const result = listSessions(allSessions, criteria);
 
   const events: PokerEvent[] = rawEvents.map(e => ({
     id: e.id,
@@ -53,13 +53,7 @@ export default async function SessionsPage({ searchParams }: PageProps) {
           <span className='text-emerald-500'>View →</span>
         </Link>
       )}
-      <SessionsView
-        sessions={sessions}
-        initialEvents={events}
-        totalCount={totalCount}
-        page={page}
-        totalPages={totalPages}
-      />
+      <SessionsView criteria={criteria} result={result} initialEvents={events} />
     </PageWrapper>
   );
 }

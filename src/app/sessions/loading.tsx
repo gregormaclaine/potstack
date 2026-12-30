@@ -13,6 +13,10 @@ export default function SessionsLoading() {
         </div>
       </div>
 
+      {/* Search box and summary line */}
+      <Skeleton className="mb-4 h-9 w-full" />
+      <Skeleton className="mb-3 h-5 w-32" />
+
       {/* Table */}
       <div className="rounded-xl border border-zinc-800 overflow-hidden">
         {/* Table header */}
