@@ -4,15 +4,33 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type ForceGraph from "force-graph";
 import type { LinkObject, NodeObject } from "force-graph";
 import { DEFAULT_MIN_SHARED_SESSIONS } from "@/lib/playing-graph";
-import type { PlayingGraphPayload, PlayingGraphPerson } from "@/lib/playing-graph";
+import type { PlayingCluster, PlayingGraphPayload, PlayingGraphPerson } from "@/lib/playing-graph";
 
 type PersonNode = NodeObject & PlayingGraphPerson;
 type SharedSessionsLink = LinkObject<PersonNode> & { sharedSessions: number };
 type CanvasData = { nodes: PersonNode[]; links: SharedSessionsLink[] };
 
-const AMBER = "#f59e0b";
-const ZINC = "#71717a";
+/** One per Playing Cluster, in cluster order; reused in turn if there are more clusters than colours. */
+const CLUSTER_COLORS = [
+  "#f59e0b",
+  "#38bdf8",
+  "#34d399",
+  "#fb7185",
+  "#a78bfa",
+  "#a3e635",
+  "#fb923c",
+  "#2dd4bf",
+  "#f472b6",
+  "#94a3b8",
+];
 const NO_ACCOUNT_RADIUS = 4;
+/** Space between a cluster's outermost nodes and its outline. */
+const OUTLINE_PADDING = 10;
+
+/** Clusters are numbered largest first, so a cluster keeps its colour for as long as the data does. */
+function clusterColor(cluster: number): string {
+  return CLUSTER_COLORS[(cluster - 1) % CLUSTER_COLORS.length];
+}
 /** A Person without an account shows on the canvas by default only when this many users know them. */
 const SHARED_BETWEEN_USERS = 2;
 
@@ -49,10 +67,10 @@ function paintNode(node: PersonNode, ctx: CanvasRenderingContext2D, scale: numbe
 
   ctx.beginPath();
   ctx.arc(x, y, r, 0, 2 * Math.PI);
-  ctx.fillStyle = isUser ? AMBER : ZINC;
+  ctx.fillStyle = clusterColor(node.cluster);
   ctx.fill();
   if (isUser) {
-    ctx.strokeStyle = "#78350f";
+    ctx.strokeStyle = "#fafafa";
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
@@ -63,6 +81,61 @@ function paintNode(node: PersonNode, ctx: CanvasRenderingContext2D, scale: numbe
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(nodeText(node), x, y + r + 2 / scale);
+}
+
+type Point = [number, number];
+
+/** Andrew's monotone chain. Returns the hull anticlockwise, without repeating the first point. */
+function convexHull(points: Point[]): Point[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (sorted.length < 3) return sorted;
+  const cross = (o: Point, a: Point, b: Point) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (ordered: Point[]) => {
+    const chain: Point[] = [];
+    for (const point of ordered) {
+      while (chain.length >= 2 && cross(chain[chain.length - 2], chain[chain.length - 1], point) <= 0) {
+        chain.pop();
+      }
+      chain.push(point);
+    }
+    chain.pop();
+    return chain;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
+/** An outline around each cluster's visible nodes, painted before the links and nodes. */
+function paintClusterOutlines(nodes: PersonNode[], ctx: CanvasRenderingContext2D, scale: number) {
+  const ring = Array.from({ length: 12 }, (_, i) => (i / 12) * 2 * Math.PI);
+  const pointsOf = new Map<number, Point[]>();
+  for (const node of nodes) {
+    if (node.x === undefined || node.y === undefined) continue;
+    const { x, y } = node;
+    const reach = nodeRadius(node) + OUTLINE_PADDING;
+    const points = pointsOf.get(node.cluster) ?? [];
+    for (const angle of ring) points.push([x + Math.cos(angle) * reach, y + Math.sin(angle) * reach]);
+    pointsOf.set(node.cluster, points);
+  }
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 1.5 / scale;
+  for (const [cluster, points] of pointsOf) {
+    const hull = convexHull(points);
+    if (hull.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(hull[0][0], hull[0][1]);
+    for (const [x, y] of hull.slice(1)) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fillStyle = clusterColor(cluster);
+    ctx.strokeStyle = clusterColor(cluster);
+    ctx.globalAlpha = 0.08;
+    ctx.fill();
+    ctx.globalAlpha = 0.6;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function paintPointerArea(node: PersonNode, color: string, ctx: CanvasRenderingContext2D) {
@@ -148,6 +221,9 @@ export default function PlayingGraph() {
         .nodeCanvasObjectMode(() => "replace")
         .nodeCanvasObject(paintNode)
         .nodePointerAreaPaint(paintPointerArea)
+        .onRenderFramePre((ctx, scale) => {
+          if (instance) paintClusterOutlines(instance.graphData().nodes, ctx, scale);
+        })
         .linkColor(linkColor)
         .linkWidth(linkWidth)
         .cooldownTicks(120)
@@ -184,6 +260,18 @@ export default function PlayingGraph() {
     obs.observe(container);
     return () => obs.disconnect();
   }, [container, graph]);
+
+  const visibleClusters = useMemo(
+    () => new Set(canvasData?.nodes.map((node) => node.cluster)),
+    [canvasData],
+  );
+
+  const focusCluster = (cluster: PlayingCluster) => {
+    if (!graph || !visibleClusters.has(cluster.number)) return;
+    // Settling must not pull the view back out to the whole graph.
+    needsFitRef.current = false;
+    graph.zoomToFit(400, 60, (node) => node.cluster === cluster.number);
+  };
 
   const hiddenCount = payload && canvasData ? payload.people.length - canvasData.nodes.length : 0;
   const empty = !loading && !failed && canvasData !== null && canvasData.nodes.length === 0;
@@ -238,7 +326,7 @@ export default function PlayingGraph() {
 
       <ul className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3 text-xs text-zinc-400">
         <li className="flex items-center gap-1.5">
-          <span className="inline-block w-3.5 h-3.5 rounded-full bg-amber-500 border border-amber-900" />
+          <span className="inline-block w-3.5 h-3.5 rounded-full bg-zinc-500 border-2 border-zinc-50" />
           User, sized and numbered by people sat with
         </li>
         <li className="flex items-center gap-1.5">
@@ -246,11 +334,77 @@ export default function PlayingGraph() {
           Person without an account
         </li>
         <li className="flex items-center gap-1.5">
+          <span className="flex items-center gap-0.5 rounded-full border border-zinc-500 px-1 py-0.5">
+            {CLUSTER_COLORS.slice(0, 3).map((color) => (
+              <span
+                key={color}
+                className="inline-block w-2 h-2 rounded-full"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </span>
+          Colour and outline, one per playing cluster
+        </li>
+        <li className="flex items-center gap-1.5">
           <span className="inline-block w-6 h-px bg-zinc-500" />
           <span className="inline-block w-6 h-1 rounded bg-zinc-300" />
           Heavier line, more sessions together
         </li>
       </ul>
+
+      {payload && payload.clusters.length > 0 && (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm text-left text-zinc-300">
+            <caption className="text-left text-xs text-zinc-500 mb-1">
+              Playing clusters, largest first. Select one to focus the graph on it.
+            </caption>
+            <thead className="text-xs text-zinc-500 border-b border-zinc-800">
+              <tr>
+                <th scope="col" className="py-1.5 pr-4 font-medium">Cluster</th>
+                <th scope="col" className="py-1.5 pr-4 font-medium">Users</th>
+                <th scope="col" className="py-1.5 pr-4 font-medium text-right">People</th>
+                <th scope="col" className="py-1.5 font-medium text-right">Sessions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payload.clusters.map((cluster) => {
+                const onCanvas = visibleClusters.has(cluster.number);
+                return (
+                  <tr
+                    key={cluster.number}
+                    onClick={() => focusCluster(cluster)}
+                    className={`border-b border-zinc-800/60 ${
+                      onCanvas ? "cursor-pointer hover:bg-zinc-800/50" : "text-zinc-500"
+                    }`}
+                  >
+                    <th scope="row" className="py-1.5 pr-4 font-normal whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={!onCanvas}
+                        title={onCanvas ? undefined : "Hidden until “Show everyone” is on"}
+                        className="flex items-center gap-2 enabled:cursor-pointer"
+                      >
+                        <span
+                          className="inline-block w-3 h-3 rounded-full"
+                          style={{ backgroundColor: clusterColor(cluster.number) }}
+                        />
+                        Cluster {cluster.number}
+                      </button>
+                    </th>
+                    <td className="py-1.5 pr-4">
+                      {cluster.users.length > 0
+                        ? cluster.users.map((u) => u.username).join(", ")
+                        : "No users"}
+                    </td>
+                    <td className="py-1.5 pr-4 text-right tabular-nums">{cluster.peopleCount}</td>
+                    <td className="py-1.5 text-right tabular-nums">{cluster.sessionCount}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {payload && payload.inactiveUsers.length > 0 && (
         <p className="mt-2 text-xs text-zinc-500">

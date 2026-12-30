@@ -6,6 +6,9 @@
  * clock or randomness. `buildPlayingGraph` is the only entry point and the only test seam.
  */
 
+import { UndirectedGraph } from "graphology";
+import louvain from "graphology-communities-louvain";
+
 export type UserRow = { id: number; username: string };
 
 export type PlayerRow = { id: number; name: string; userId: number };
@@ -57,6 +60,20 @@ export type PlayingGraphPerson = {
    * known to fewer than two users unless "show everyone" is on.
    */
   knownToUserCount: number;
+  /** The `number` of the Playing Cluster this Person belongs to. */
+  cluster: number;
+};
+
+/** A group of People who play together, found on the pruned graph. */
+export type PlayingCluster = {
+  /** 1 for the largest cluster, counting up. The same rows always give the same numbering. */
+  number: number;
+  /** Its members with an account, lowest user id first. */
+  users: { userId: number; username: string }[];
+  /** Its members, with or without an account. */
+  peopleCount: number;
+  /** Sessions in which at least two of its members were present. */
+  sessionCount: number;
 };
 
 /** A user with no Players and no accepted Player Links. Never a node. */
@@ -83,6 +100,8 @@ export type PlayingGraphPayload = {
   people: PlayingGraphPerson[];
   /** One per pair of People, `source` before `target` in the order of `people`. */
   edges: PlayingGraphEdge[];
+  /** Largest first. Every Person in `people` belongs to exactly one. */
+  clusters: PlayingCluster[];
   inactiveUsers: InactiveUser[];
   identityConflicts: IdentityConflict[];
   /** The minimum the edges were pruned with, after defaulting. */
@@ -93,7 +112,9 @@ export const DEFAULT_MIN_SHARED_SESSIONS = 2;
 
 const ACCEPTED = "ACCEPTED";
 
-type Person = PlayingGraphPerson & { order: number };
+type Person = Omit<PlayingGraphPerson, "cluster"> & { order: number };
+
+type SharedPair = { a: Person; b: Person; sharedSessions: number };
 
 type Resolution = {
   /** Every Person, users first, in a stable order. */
@@ -106,7 +127,14 @@ type Resolution = {
 
 type Attendance = {
   /** Shared Session counts for every pair of People who share at least one. */
-  pairs: { a: Person; b: Person; sharedSessions: number }[];
+  pairs: SharedPair[];
+  /** The attendees of each distinct Session. */
+  tables: Person[][];
+};
+
+type Clustering = {
+  clusters: PlayingCluster[];
+  clusterOf: Map<Person, number>;
 };
 
 export function buildPlayingGraph(
@@ -116,29 +144,96 @@ export function buildPlayingGraph(
   const minSharedSessions = options.minSharedSessions ?? DEFAULT_MIN_SHARED_SESSIONS;
 
   const resolution = resolvePeople(rows);
-  const { pairs } = countAttendance(rows.sessions, resolution);
+  const { pairs, tables } = countAttendance(rows.sessions, resolution);
 
   // Prune light edges first, then drop the People that leaves with no edge.
   const kept = pairs.filter((pair) => pair.sharedSessions >= minSharedSessions);
   const connected = new Set<Person>(kept.flatMap((pair) => [pair.a, pair.b]));
+  const people = resolution.people.filter((person) => connected.has(person));
+
+  const { clusters, clusterOf } = findClusters(people, kept, tables);
 
   return {
-    people: resolution.people.filter((person) => connected.has(person)).map(toPayloadPerson),
+    people: people.map((person) => toPayloadPerson(person, clusterOf.get(person) ?? 0)),
     edges: kept.map((pair) => ({
       source: pair.a.id,
       target: pair.b.id,
       sharedSessions: pair.sharedSessions,
     })),
+    clusters,
     inactiveUsers: resolution.inactiveUsers,
     identityConflicts: resolution.identityConflicts,
     minSharedSessions,
   };
 }
 
-function toPayloadPerson(person: Person): PlayingGraphPerson {
+function toPayloadPerson(person: Person, cluster: number): PlayingGraphPerson {
   const { order, ...rest } = person;
   void order;
-  return rest;
+  return { ...rest, cluster };
+}
+
+const LOUVAIN_SEED = 0x706f6b72;
+
+/** Mulberry32: a small seeded generator, so Louvain's random walk is the same on every run. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Louvain community detection on the pruned, weighted graph. `people` and `pairs` arrive in
+ * their stable order and the generator is seeded, so the same rows always give the same clusters.
+ */
+function findClusters(people: Person[], pairs: SharedPair[], tables: Person[][]): Clustering {
+  const graph = new UndirectedGraph<Record<string, never>, { weight: number }>();
+  for (const person of people) graph.addNode(person.id);
+  for (const pair of pairs) graph.addEdge(pair.a.id, pair.b.id, { weight: pair.sharedSessions });
+
+  const communityOf = louvain(graph, { getEdgeWeight: "weight", rng: seededRandom(LOUVAIN_SEED) });
+
+  const membersOf = new Map<number, Person[]>();
+  for (const person of people) {
+    const community = communityOf[person.id];
+    membersOf.set(community, [...(membersOf.get(community) ?? []), person]);
+  }
+
+  const clusters: PlayingCluster[] = [];
+  const clusterOf = new Map<Person, number>();
+  // Largest first; equal sizes fall back to the earliest member, so numbering never depends on Louvain's labels.
+  const ordered = [...membersOf.values()].sort(
+    (x, y) => y.length - x.length || x[0].order - y[0].order,
+  );
+  for (const members of ordered) {
+    const number = clusters.length + 1;
+    clusters.push({
+      number,
+      users: members.flatMap((member) =>
+        member.userId === null ? [] : [{ userId: member.userId, username: member.label }],
+      ),
+      peopleCount: members.length,
+      sessionCount: 0,
+    });
+    for (const member of members) clusterOf.set(member, number);
+  }
+
+  for (const table of tables) {
+    const seated = new Map<number, number>();
+    for (const person of table) {
+      const number = clusterOf.get(person);
+      if (number !== undefined) seated.set(number, (seated.get(number) ?? 0) + 1);
+    }
+    for (const [number, count] of seated) {
+      if (count >= 2) clusters[number - 1].sessionCount += 1;
+    }
+  }
+  return { clusters, clusterOf };
 }
 
 /**
@@ -289,6 +384,7 @@ function mostFrequentName(names: string[]): string {
 function countAttendance(sessions: SessionRow[], resolution: Resolution): Attendance {
   const shared = new Map<string, { a: Person; b: Person; sharedSessions: number }>();
   const seen = new Set<number>();
+  const tables: Person[][] = [];
 
   for (const session of sessions) {
     if (seen.has(session.id)) continue;
@@ -303,6 +399,7 @@ function countAttendance(sessions: SessionRow[], resolution: Resolution): Attend
     }
 
     const sorted = [...attendees].sort((a, b) => a.order - b.order);
+    tables.push(sorted);
     for (let i = 0; i < sorted.length; i++) {
       sorted[i].sessionsAttended += 1;
       for (let j = i + 1; j < sorted.length; j++) {
@@ -320,5 +417,5 @@ function countAttendance(sessions: SessionRow[], resolution: Resolution): Attend
     pair.a.peopleSatWith += 1;
     pair.b.peopleSatWith += 1;
   }
-  return { pairs };
+  return { pairs, tables };
 }
