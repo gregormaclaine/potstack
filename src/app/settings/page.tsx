@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { signOut } from "next-auth/react";
 import PageWrapper from "@/components/layout/PageWrapper";
 import { useSettings, type CurrencyCode } from "@/contexts/SettingsContext";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
+import PushSettingsSection from "@/components/settings/PushSettingsSection";
+import { signOutDevice } from "@/lib/signOutDevice";
 
 const CURRENCIES: { code: CurrencyCode; symbol: string; name: string }[] = [
   { code: "GBP", symbol: "£", name: "British Pound" },
@@ -26,7 +27,7 @@ export default function SettingsPage() {
     setDeleting(true);
     try {
       await fetch("/api/user", { method: "DELETE" });
-      await signOut({ callbackUrl: "/" });
+      await signOutDevice();
     } finally {
       setDeleting(false);
     }
@@ -103,6 +104,8 @@ export default function SettingsPage() {
             ))}
           </div>
         </section>
+
+        <PushSettingsSection />
 
         {/* Danger zone */}
         <section>
