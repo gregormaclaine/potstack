@@ -24,6 +24,10 @@
 @utility pb-safe-* {
   padding-bottom: calc(--spacing(--value(number)) + env(safe-area-inset-bottom));
 }
+/* Sits directly on top of the phone tab bar (h-14 plus the home indicator). */
+@utility bottom-tab-bar {
+  bottom: calc(--spacing(14) + env(safe-area-inset-bottom));
+}
 /* Sideways the inset replaces the gutter rather than adding to it. */
 @utility px-safe-* {
   padding-left: max(--spacing(--value(number)), env(safe-area-inset-left));
