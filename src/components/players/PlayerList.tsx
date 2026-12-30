@@ -10,6 +10,7 @@ import LinkPlayerModal from "@/components/players/LinkPlayerModal";
 import AddLinkedPlayerModal from "@/components/players/AddLinkedPlayerModal";
 import { formatDate } from "@/lib/formatters";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { useServerState } from "@/hooks/useServerState";
 import type { PlayerWithStats, PlayerGroup, PlayerLinkSummary } from "@/types";
 
 // Fixed colour palette for groups
@@ -45,8 +46,8 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
   const router = useRouter();
 
   // ── Player state ──────────────────────────────────────────────────────────
-  const [players, setPlayers] = useState(initialPlayers);
-  const [links, setLinks] = useState(initialLinks);
+  const [players, setPlayers] = useServerState(initialPlayers);
+  const [links, setLinks] = useServerState(initialLinks);
   const [linkingPlayer, setLinkingPlayer] = useState<PlayerWithStats | null>(null);
   const [showAddLinked, setShowAddLinked] = useState(false);
   const [search, setSearch] = useState("");
@@ -59,7 +60,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
   const [loading, setLoading] = useState(false);
 
   // ── Group state ───────────────────────────────────────────────────────────
-  const [groups, setGroups] = useState(initialGroups);
+  const [groups, setGroups] = useServerState(initialGroups);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupColor, setNewGroupColor] = useState("emerald");
   const [newGroupError, setNewGroupError] = useState("");
