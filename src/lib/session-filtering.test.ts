@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listSessions, parseSessionCriteria } from '@/lib/session-filtering';
+import { hasActiveFilters, listSessions, parseSessionCriteria, sessionsHref } from '@/lib/session-filtering';
 import type { UnifiedSession } from '@/types';
 
 function makeSession(overrides: Partial<UnifiedSession> & { id: number }): UnifiedSession {
@@ -74,7 +74,12 @@ describe('pagination', () => {
   });
 
   it('gives a single empty page when there are no sessions', () => {
-    expect(listSessions([], { page: 4 })).toEqual({ sessions: [], totalCount: 0, page: 1, totalPages: 1 });
+    expect(listSessions([], { page: 4 })).toMatchObject({
+      sessions: [],
+      totalCount: 0,
+      page: 1,
+      totalPages: 1,
+    });
   });
 });
 
@@ -99,4 +104,116 @@ describe('page number in the query parameters', () => {
       expect(parseSessionCriteria({ page }).page).toBe(1);
     },
   );
+});
+
+describe('free-text search', () => {
+  const search = (text: string, sessions: UnifiedSession[]) =>
+    listSessions(sessions, { page: 1, text }).sessions.map(s => s.id);
+
+  it('matches Notes or location, ignoring case', () => {
+    const sessions = [
+      makeSession({ id: 1, notes: 'That DODGY dealer again' }),
+      makeSession({ id: 2, location: 'Dodgy Dave’s flat' }),
+      makeSession({ id: 3, notes: 'Quiet night', location: 'Home' }),
+    ];
+
+    expect(search('dOdGy', sessions)).toEqual([1, 2]);
+  });
+
+  it('requires every word, in any order and split across Notes and location', () => {
+    const sessions = [
+      makeSession({ id: 1, notes: 'Dodgy dealer', location: 'Vic Casino' }),
+      makeSession({ id: 2, notes: 'Dodgy dealer', location: 'Home' }),
+      makeSession({ id: 3, notes: 'Lovely dealer', location: 'Vic Casino' }),
+      makeSession({ id: 4, notes: 'The vic is dodgy' }),
+    ];
+
+    expect(search('  vic \t dodgy ', sessions)).toEqual([1, 4]);
+  });
+
+  it('does not match a word that only appears across the join of the two fields', () => {
+    expect(search('homeward', [makeSession({ id: 1, notes: 'home', location: 'ward' })])).toEqual([]);
+  });
+
+  it('searches the Notes the user sees on a Shared Session', () => {
+    // The unified shape already holds the user's local notes in place of the recorder's 'Dave tilted hard'.
+    const shared = makeSession({ id: 1, source: 'accepted', notes: 'My best bluff' });
+
+    expect(search('bluff', [shared])).toEqual([1]);
+    expect(search('tilted', [shared])).toEqual([]);
+  });
+
+  it('can still match on location when a session has no Notes', () => {
+    const sessions = [makeSession({ id: 1, location: 'Vic' }), makeSession({ id: 2 })];
+
+    expect(search('vic', sessions)).toEqual([1]);
+    expect(search('null', sessions)).toEqual([]);
+  });
+});
+
+describe('summary', () => {
+  it('covers every match, not just the page shown, alongside the full total', () => {
+    const sessions = Array.from({ length: 50 }, (_, i) =>
+      makeSession({ id: i + 1, notes: i < 30 ? 'cash game' : 'tournament', profit: i < 30 ? 10 : -1000 }),
+    );
+
+    expect(listSessions(sessions, { page: 2, text: 'cash' })).toMatchObject({
+      matchCount: 30,
+      totalCount: 50,
+      netProfit: 300,
+      page: 2,
+      totalPages: 2,
+    });
+  });
+
+  it('is zero with one empty page when nothing matches', () => {
+    expect(listSessions([makeSession({ id: 1, profit: 40 })], { page: 3, text: 'zebra' })).toEqual({
+      sessions: [],
+      matchCount: 0,
+      totalCount: 1,
+      netProfit: 0,
+      page: 1,
+      totalPages: 1,
+    });
+  });
+});
+
+describe('search text in the query parameters', () => {
+  it('reads trimmed text, using the first value when repeated', () => {
+    expect(parseSessionCriteria({ q: '  dodgy dealer ' }).text).toBe('dodgy dealer');
+    expect(parseSessionCriteria({ q: ['tom', 'sarah'] }).text).toBe('tom');
+  });
+
+  it.each([[undefined], [''], ['   '], [[]]])('is no filter when the parameter is %j', q => {
+    expect(hasActiveFilters(parseSessionCriteria({ q }))).toBe(false);
+  });
+});
+
+describe('sessions page URL', () => {
+  /** What Next.js would hand the page for a given URL. */
+  const paramsOf = (href: string) => Object.fromEntries(new URL(href, 'http://localhost').searchParams);
+
+  it('is the bare path for the first page with no filters', () => {
+    expect(sessionsHref({ page: 1 })).toBe('/sessions');
+  });
+
+  it('leaves out the first page but names any other', () => {
+    expect(sessionsHref({ page: 1, text: 'vic' })).toBe('/sessions?q=vic');
+    expect(sessionsHref({ page: 2, text: 'vic' })).toBe('/sessions?q=vic&page=2');
+  });
+
+  it.each([{ page: 1 }, { page: 4 }, { page: 3, text: 'Tom & Sarah + 50% #1 café?' }])(
+    'reads back to the same criteria: %j',
+    criteria => {
+      expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)))).toEqual(criteria);
+    },
+  );
+});
+
+describe('whether any filter is active', () => {
+  it('ignores the page and filters left undefined', () => {
+    expect(hasActiveFilters({ page: 3 })).toBe(false);
+    expect(hasActiveFilters({ page: 1, text: undefined })).toBe(false);
+    expect(hasActiveFilters({ page: 1, text: 'vic' })).toBe(true);
+  });
 });

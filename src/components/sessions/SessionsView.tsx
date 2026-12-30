@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
+import CurrencyValue from "@/components/ui/CurrencyValue";
 import Modal from "@/components/ui/Modal";
 import EventModal from "@/components/events/EventModal";
 import EventHeader from "@/components/events/EventHeader";
@@ -13,8 +14,11 @@ import { getEventColor } from "@/components/events/eventColors";
 import { GROUP_COLORS } from "@/components/players/PlayerList";
 import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/breakdowns";
 import { formatDate } from "@/lib/formatters";
+import { hasActiveFilters, sessionsHref, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import type { UnifiedSession, PokerEvent } from "@/types";
+import SessionFilters from "./SessionFilters";
+import { useSessionFilters } from "./useSessionFilters";
 
 function GroupChip({ group }: { group: SessionGroupLabel }) {
   const isUngrouped = group.id === null;
@@ -137,14 +141,16 @@ type Group =
   | { kind: "sessions"; sessions: UnifiedSession[]; sortDate: number };
 
 interface SessionsViewProps {
-  sessions: UnifiedSession[];
+  /** The criteria that produced `result`. */
+  criteria: SessionCriteria;
+  result: SessionListResult;
   initialEvents: PokerEvent[];
-  totalCount: number;
-  page: number;
-  totalPages: number;
 }
 
-export default function SessionsView({ sessions, initialEvents, totalCount, page, totalPages }: SessionsViewProps) {
+export default function SessionsView({ criteria, result, initialEvents }: SessionsViewProps) {
+  const { sessions, matchCount, totalCount, netProfit, page, totalPages } = result;
+  const isFiltered = hasActiveFilters(criteria);
+  const filters = useSessionFilters(criteria);
   const router = useRouter();
   const [events, setEvents] = useState<PokerEvent[]>(initialEvents);
   const [collapsedEvents, setCollapsedEvents] = useState<Set<number>>(new Set());
@@ -220,12 +226,13 @@ export default function SessionsView({ sessions, initialEvents, totalCount, page
     });
   }
 
-  // Assign owned sessions to their matching event; accepted sessions always ungrouped
+  // Assign owned sessions to their matching event; accepted sessions always ungrouped.
+  // A filtered list is flat, so nothing is assigned.
   const eventSessions = new Map<number, UnifiedSession[]>();
   const ungroupedSessions: UnifiedSession[] = [];
 
   for (const session of sessions) {
-    if (session.source === "owned") {
+    if (!isFiltered && session.source === "owned") {
       const sessionDate = new Date(session.date);
       const matchedEvent = events.find((e) => {
         const start = new Date(e.startDate);
@@ -322,7 +329,32 @@ export default function SessionsView({ sessions, initialEvents, totalCount, page
   return (
     <>
       {header}
-      <p className="mb-3 text-sm text-zinc-500">{totalCount} session{totalCount !== 1 ? "s" : ""}</p>
+      <SessionFilters {...filters} />
+      <p className="mb-3 text-sm text-zinc-500">
+        {isFiltered && `${matchCount} of `}
+        {totalCount} session{totalCount !== 1 ? "s" : ""}
+        {isFiltered && (
+          <>
+            {" · Net "}
+            <span
+              className={clsx(
+                "font-medium",
+                netProfit > 0 && "text-emerald-400",
+                netProfit < 0 && "text-red-400",
+              )}
+            >
+              <CurrencyValue value={netProfit} sign />
+            </span>
+          </>
+        )}
+      </p>
+
+      {matchCount === 0 && (
+        <div className="rounded-xl border border-dashed border-zinc-700 py-16 text-center">
+          <p className="text-zinc-500">No sessions match these filters.</p>
+          <Button className="mt-4" variant="secondary" onClick={filters.clearAll}>Clear filters</Button>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         {groups.map((group, i) => {
@@ -401,11 +433,11 @@ export default function SessionsView({ sessions, initialEvents, totalCount, page
 
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-between">
-          <Link href={`/sessions?page=${page - 1}`} className={page <= 1 ? "pointer-events-none opacity-40" : ""}>
+          <Link href={sessionsHref({ ...criteria, page: page - 1 })} className={page <= 1 ? "pointer-events-none opacity-40" : ""}>
             <Button variant="secondary" size="sm" disabled={page <= 1}>Previous</Button>
           </Link>
           <span className="text-sm text-zinc-500">Page {page} of {totalPages}</span>
-          <Link href={`/sessions?page=${page + 1}`} className={page >= totalPages ? "pointer-events-none opacity-40" : ""}>
+          <Link href={sessionsHref({ ...criteria, page: page + 1 })} className={page >= totalPages ? "pointer-events-none opacity-40" : ""}>
             <Button variant="secondary" size="sm" disabled={page >= totalPages}>Next</Button>
           </Link>
         </div>
