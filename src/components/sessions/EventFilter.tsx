@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { getEventColor } from '@/components/events/eventColors';
 import type { PokerEvent } from '@/types';
+import { usePopover } from './usePopover';
 
 interface EventFilterProps {
   events: PokerEvent[];
@@ -13,25 +13,8 @@ interface EventFilterProps {
 
 /** Single-select Event picker. A native select cannot show each Event's colour. */
 export default function EventFilter({ events, selectedId, onChange }: EventFilterProps) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const { open, setOpen, containerRef } = usePopover();
   const selected = events.find(event => event.id === selectedId);
-
-  useEffect(() => {
-    if (!open) return;
-    function handleMouseDown(e: MouseEvent) {
-      if (e.target instanceof Node && !containerRef.current?.contains(e.target)) setOpen(false);
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('mousedown', handleMouseDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
 
   function select(eventId: number | undefined) {
     setOpen(false);

@@ -16,7 +16,7 @@ import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/break
 import { formatDate } from "@/lib/formatters";
 import { editSessionHref, hasActiveFilters, sessionsHref, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
-import type { UnifiedSession, PokerEvent } from "@/types";
+import type { UnifiedSession, PlayerGroup, PokerEvent } from "@/types";
 import SearchSnippets from "./SearchSnippets";
 import SessionFilters from "./SessionFilters";
 import { useSessionFilters } from "./useSessionFilters";
@@ -149,9 +149,10 @@ interface SessionsViewProps {
   criteria: SessionCriteria;
   result: SessionListResult;
   initialEvents: PokerEvent[];
+  playerGroups: PlayerGroup[];
 }
 
-export default function SessionsView({ criteria, result, initialEvents }: SessionsViewProps) {
+export default function SessionsView({ criteria, result, initialEvents, playerGroups }: SessionsViewProps) {
   const { sessions, matchCount, totalCount, netProfit, page, totalPages } = result;
   const isFiltered = hasActiveFilters(criteria);
   const filters = useSessionFilters(criteria);
@@ -333,7 +334,7 @@ export default function SessionsView({ criteria, result, initialEvents }: Sessio
   return (
     <>
       {header}
-      <SessionFilters {...filters} events={events} />
+      <SessionFilters {...filters} events={events} playerGroups={playerGroups} />
       <p className="mb-3 text-sm text-zinc-500">
         {isFiltered && `${matchCount} of `}
         {totalCount} session{totalCount !== 1 ? "s" : ""}
