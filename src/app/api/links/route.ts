@@ -134,6 +134,7 @@ export async function POST(request: NextRequest) {
 
   await createNotification({
     userId: target.id,
+    causedByUserId: userId,
     linkId: link.id,
     data: {
       type: "link_request_received",

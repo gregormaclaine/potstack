@@ -81,6 +81,7 @@ export async function POST(
 
   await createNotification({
     userId: inviteeId,
+    causedByUserId: userId,
     inviteId: invite.id,
     sessionId,
     data: {

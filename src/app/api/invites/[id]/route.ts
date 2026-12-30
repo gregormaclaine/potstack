@@ -121,11 +121,13 @@ export async function PATCH(
       deleteSessionInviteReceivedNotification(invite.id, userId),
       createNotification({
         userId,
+        causedByUserId: userId,
         sessionId: invite.sessionId,
         data: { type: "session_invite_rejected_by_me", otherUsername: sessionOwnerUsername, sessionDate, sessionLocation },
       }),
       createNotification({
         userId: invite.session.userId,
+        causedByUserId: userId,
         sessionId: invite.sessionId,
         data: { type: "session_invite_rejected", otherUsername: inviteeUsername, sessionDate, sessionLocation },
       }),
@@ -154,11 +156,13 @@ export async function PATCH(
     deleteSessionInviteReceivedNotification(invite.id, userId),
     createNotification({
       userId,
+      causedByUserId: userId,
       sessionId: invite.sessionId,
       data: { type: "session_invite_accepted_by_me", otherUsername: sessionOwnerUsername, sessionDate, sessionLocation, acceptedSessionId: accepted.id },
     }),
     createNotification({
       userId: invite.session.userId,
+      causedByUserId: userId,
       sessionId: invite.sessionId,
       data: { type: "session_invite_accepted", otherUsername: inviteeUsername, sessionDate, sessionLocation },
     }),

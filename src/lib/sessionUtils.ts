@@ -124,6 +124,7 @@ export async function generateSessionInvites(
     createdInvites.map((invite: (typeof createdInvites)[number]) =>
       createNotification({
         userId: invite.inviteeId,
+        causedByUserId: userId,
         inviteId: invite.id,
         sessionId,
         data: {
