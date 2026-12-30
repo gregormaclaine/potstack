@@ -191,6 +191,15 @@ export function backfillShareReviewList<T extends BackfillShareReviewSession>(
     .sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
+/**
+ * Whether the recipient must see the review list before accepting: true when a Session in
+ * it is flagged as a likely duplicate, so that accepting everything in one action never
+ * takes in a flagged Session unseen.
+ */
+export function backfillShareNeedsReview(rows: { likelyDuplicate: boolean }[]): boolean {
+  return rows.some(row => row.likelyDuplicate);
+}
+
 export type CanAnswerBackfillShare =
   | { ok: true }
   | { ok: false; reason: 'not_recipient' | 'already_answered' };
