@@ -10,9 +10,16 @@ export type LoadBackfillShareReviewResult =
   | { ok: true; rows: BackfillShareReviewRow<BackfillShareReviewSession>[] }
   | { ok: false; reason: "not_found" | "not_recipient" | "already_answered" };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function startOfUtcDay(time: number): Date {
+  return new Date(Math.floor(time / DAY_MS) * DAY_MS);
+}
+
 /**
  * The review list of a pending Backfill Share, for its recipient only: the Sessions
- * still in it, each with the recipient's own result and the tick it starts with.
+ * still in it, each with the recipient's own result, whether it is flagged as a likely
+ * duplicate, and the tick it starts with.
  */
 export async function loadBackfillShareReview(
   backfillShareId: number,
@@ -20,7 +27,11 @@ export async function loadBackfillShareReview(
 ): Promise<LoadBackfillShareReviewResult> {
   const backfillShare = await prisma.backfillShare.findUnique({
     where: { id: backfillShareId },
-    select: { status: true, recipientId: true },
+    select: {
+      status: true,
+      recipientId: true,
+      link: { select: { ownerUserId: true, ownerPlayerId: true, linkedPlayerId: true } },
+    },
   });
   if (!backfillShare) return { ok: false, reason: "not_found" };
 
@@ -46,6 +57,25 @@ export async function loadBackfillShareReview(
     select: { sessionId: true },
   });
 
+  // The recipient's Player standing for the sender is their own side of the Player Link.
+  const { link } = backfillShare;
+  const playerForSenderId = link.ownerUserId === userId ? link.ownerPlayerId : link.linkedPlayerId;
+
+  // The recipient's Owned Sessions over the days the Backfill Share spans, to flag likely
+  // duplicates by. Session dates are calendar days held as midnight UTC. Their Shared
+  // Sessions are deliberately not read: only an Owned Session can flag.
+  const times = pendingInvites.map((invite) => invite.session.date.getTime());
+  const ownedSessions =
+    playerForSenderId === null || times.length === 0
+      ? []
+      : await prisma.session.findMany({
+          where: {
+            userId,
+            date: { gte: startOfUtcDay(Math.min(...times)), lt: startOfUtcDay(Math.max(...times) + DAY_MS) },
+          },
+          select: { date: true, players: { select: { playerId: true } } },
+        });
+
   const rows = backfillShareReviewList(
     pendingInvites.map((invite) => ({
       inviteId: invite.id,
@@ -57,6 +87,13 @@ export async function loadBackfillShareReview(
       profit: invite.sessionPlayer.profit,
     })),
     alreadyShared.map((shared) => shared.sessionId),
+    {
+      playerForSenderId,
+      ownedSessions: ownedSessions.map((owned) => ({
+        date: owned.date,
+        playerIds: owned.players.map((player) => player.playerId),
+      })),
+    },
   );
 
   return { ok: true, rows };

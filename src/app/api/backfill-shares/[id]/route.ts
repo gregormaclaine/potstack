@@ -16,8 +16,8 @@ function parseSelection(body: unknown): BackfillShareSelection | null {
 
 /**
  * The review list of a pending Backfill Share, readable only by its recipient: each
- * Session still in it with its date, location, the recipient's own result and whether
- * its row starts ticked.
+ * Session still in it with its date, location, the recipient's own result, whether it
+ * is flagged as a likely duplicate and whether its row starts ticked.
  */
 export async function GET(
   _request: NextRequest,
