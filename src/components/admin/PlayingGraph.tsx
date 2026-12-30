@@ -8,6 +8,7 @@ import {
   DEFAULT_PLAYING_GRAPH_WINDOW,
   PLAYING_GRAPH_WINDOWS,
 } from "@/lib/playing-graph";
+import PlayingGraphDataQuality from "./PlayingGraphDataQuality";
 import type { PlayingGraphPayload, PlayingGraphPerson, PlayingGraphWindow } from "@/lib/playing-graph";
 
 type PersonNode = NodeObject & PlayingGraphPerson;
@@ -289,6 +290,13 @@ export default function PlayingGraph() {
         <p className="mt-2 text-xs text-zinc-500">
           No players or links yet: {payload.inactiveUsers.map((u) => u.username).join(", ")}
         </p>
+      )}
+
+      {payload && (
+        <PlayingGraphDataQuality
+          possibleSamePerson={payload.possibleSamePerson}
+          identityConflicts={payload.identityConflicts}
+        />
       )}
     </div>
   );

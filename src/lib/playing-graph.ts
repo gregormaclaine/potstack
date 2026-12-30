@@ -74,6 +74,15 @@ export type PlayingGraphEdge = {
   sharedSessions: number;
 };
 
+
+/** A Player as the data-quality lists show it: its name and the user whose list it is in. */
+export type PlayingGraphPlayerRef = {
+  playerId: number;
+  name: string;
+  ownerUserId: number;
+  ownerUsername: string;
+};
+
 /**
  * A join that would have put two accounts in one Person. It was not applied, so both users
  * remain separate People. `playerIds` are the Players whose joins were refused.
@@ -81,6 +90,21 @@ export type PlayingGraphEdge = {
 export type IdentityConflict = {
   userIds: [number, number];
   playerIds: number[];
+  /** The two accounts of `userIds`, with their usernames. */
+  accounts: [PlayingGraphAccountRef, PlayingGraphAccountRef];
+  /** The Players of `playerIds`, each with its name and owner. */
+  players: PlayingGraphPlayerRef[];
+};
+
+export type PlayingGraphAccountRef = { userId: number; username: string };
+
+/**
+ * Two Players that may stand for one Person but are not confirmed to: owned by different users
+ * who share at least one Session in the window, named alike after trimming and case-folding, and
+ * resolved to different People. Reported only, never merged. Lower Player id first.
+ */
+export type PossibleSamePerson = {
+  players: [PlayingGraphPlayerRef, PlayingGraphPlayerRef];
 };
 
 export type PlayingGraphPayload = {
@@ -90,6 +114,8 @@ export type PlayingGraphPayload = {
   edges: PlayingGraphEdge[];
   inactiveUsers: InactiveUser[];
   identityConflicts: IdentityConflict[];
+  /** Ordered by name, then by Player ids. Ignores the minimum shared Sessions. */
+  possibleSamePerson: PossibleSamePerson[];
   /** The minimum the edges were pruned with, after defaulting. */
   minSharedSessions: number;
 };
@@ -146,6 +172,7 @@ export function buildPlayingGraph(
     })),
     inactiveUsers: resolution.inactiveUsers,
     identityConflicts: resolution.identityConflicts,
+    possibleSamePerson: findPossibleSamePerson(rows, resolution, pairs),
     minSharedSessions,
   };
 }
@@ -281,11 +308,28 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     if (person.userId === null) person.label = mostFrequentName(names);
   }
 
+  const usernameOf = new Map(users.map((user) => [user.id, user.username]));
+  const playerOf = new Map(players.map((player) => [player.id, player]));
+  const accountRef = (userId: number): PlayingGraphAccountRef => ({
+    userId,
+    username: usernameOf.get(userId) ?? "",
+  });
   const identityConflicts = [...conflicts.values()]
-    .map((conflict) => ({
-      userIds: conflict.userIds,
-      playerIds: [...conflict.playerIds].sort((a, b) => a - b),
-    }))
+    .map((conflict) => {
+      const playerIds = [...conflict.playerIds].sort((a, b) => a - b);
+      return {
+        userIds: conflict.userIds,
+        playerIds,
+        accounts: [accountRef(conflict.userIds[0]), accountRef(conflict.userIds[1])] satisfies [
+          PlayingGraphAccountRef,
+          PlayingGraphAccountRef,
+        ],
+        players: playerIds.flatMap((id) => {
+          const player = playerOf.get(id);
+          return player ? [toPlayerRef(player, usernameOf)] : [];
+        }),
+      };
+    })
     .sort((a, b) => a.userIds[0] - b.userIds[0] || a.userIds[1] - b.userIds[1]);
 
   return { people, personOfUser, personOfPlayer, inactiveUsers, identityConflicts };
@@ -336,4 +380,57 @@ function countAttendance(sessions: SessionRow[], resolution: Resolution): Attend
     pair.b.peopleSatWith += 1;
   }
   return { pairs };
+}
+
+/**
+ * Name matches worth an admin's look. Names never resolve anyone, so these are only reported.
+ * "Played together" is any shared Session in the window, whatever the minimum the canvas uses.
+ */
+function findPossibleSamePerson(
+  rows: PlayingGraphRows,
+  resolution: Resolution,
+  pairs: Attendance["pairs"],
+): PossibleSamePerson[] {
+  const playedTogether = new Set(pairs.map((pair) => `${pair.a.order}|${pair.b.order}`));
+  const usernameOf = new Map(rows.users.map((user) => [user.id, user.username]));
+
+  const byName = new Map<string, PlayerRow[]>();
+  for (const player of [...rows.players].sort((a, b) => a.id - b.id)) {
+    const name = normaliseName(player.name);
+    if (name === "") continue;
+    byName.set(name, [...(byName.get(name) ?? []), player]);
+  }
+
+  const found: PossibleSamePerson[] = [];
+  const names = [...byName.keys()].sort((a, b) => a.localeCompare(b, "en"));
+  for (const name of names) {
+    const players = byName.get(name) ?? [];
+    for (let i = 0; i < players.length; i++) {
+      for (let j = i + 1; j < players.length; j++) {
+        const [low, high] = [players[i], players[j]];
+        if (low.userId === high.userId) continue;
+        if (resolution.personOfPlayer.get(low.id) === resolution.personOfPlayer.get(high.id)) continue;
+        const lowOwner = resolution.personOfUser.get(low.userId);
+        const highOwner = resolution.personOfUser.get(high.userId);
+        if (!lowOwner || !highOwner) continue;
+        const [first, second] = lowOwner.order < highOwner.order ? [lowOwner, highOwner] : [highOwner, lowOwner];
+        if (!playedTogether.has(`${first.order}|${second.order}`)) continue;
+        found.push({ players: [toPlayerRef(low, usernameOf), toPlayerRef(high, usernameOf)] });
+      }
+    }
+  }
+  return found;
+}
+
+function normaliseName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function toPlayerRef(player: PlayerRow, usernameOf: Map<number, string>): PlayingGraphPlayerRef {
+  return {
+    playerId: player.id,
+    name: player.name,
+    ownerUserId: player.userId,
+    ownerUsername: usernameOf.get(player.userId) ?? "",
+  };
 }
