@@ -1,0 +1,324 @@
+/**
+ * The Playing Graph: every Player resolved to the Person it stands for, and two People
+ * joined when they Attended the same Session.
+ *
+ * Pure: plain rows and options in, the whole payload for the admin page out. No database,
+ * clock or randomness. `buildPlayingGraph` is the only entry point and the only test seam.
+ */
+
+export type UserRow = { id: number; username: string };
+
+export type PlayerRow = { id: number; name: string; userId: number };
+
+/**
+ * `ownerPlayerId` belongs to `ownerUserId` and stands for `linkedUserId`;
+ * `linkedPlayerId` belongs to `linkedUserId` and stands for `ownerUserId`.
+ * Only rows whose status is ACCEPTED resolve anything.
+ */
+export type PlayerLinkRow = {
+  status: string;
+  ownerUserId: number;
+  ownerPlayerId: number;
+  linkedUserId: number;
+  linkedPlayerId: number | null;
+};
+
+export type PlayerEquivalenceRow = { fromPlayerId: number; toPlayerId: number };
+
+/** `userId` is the recorder. */
+export type SessionRow = { id: number; userId: number; date: Date; playerIds: number[] };
+
+export type PlayingGraphRows = {
+  users: UserRow[];
+  players: PlayerRow[];
+  playerLinks: PlayerLinkRow[];
+  playerEquivalences: PlayerEquivalenceRow[];
+  sessions: SessionRow[];
+};
+
+export type PlayingGraphOptions = {
+  /** Edges with fewer shared Sessions are pruned. Defaults to 2. */
+  minSharedSessions?: number;
+};
+
+export type PlayingGraphPerson = {
+  /** `user-<userId>` for a Person with an account, otherwise `player-<their lowest Player id>`. */
+  id: string;
+  /** Null for a Person without an account. */
+  userId: number | null;
+  /** The username, or the most frequent name among the Person's Players (ties alphabetical). */
+  label: string;
+  /** Sessions this Person Attended, as recorder or as a Player. */
+  sessionsAttended: number;
+  /** Distinct People they ever shared a Session with. Ignores the minimum shared Sessions. */
+  peopleSatWith: number;
+  /**
+   * Users who hold a Player for this Person. The page hides a Person without an account
+   * known to fewer than two users unless "show everyone" is on.
+   */
+  knownToUserCount: number;
+};
+
+/** A user with no Players and no accepted Player Links. Never a node. */
+export type InactiveUser = { userId: number; username: string };
+
+export type PlayingGraphEdge = {
+  source: string;
+  target: string;
+  /** Raw count of Sessions both People Attended. */
+  sharedSessions: number;
+};
+
+/**
+ * A join that would have put two accounts in one Person. It was not applied, so both users
+ * remain separate People. `playerIds` are the Players whose joins were refused.
+ */
+export type IdentityConflict = {
+  userIds: [number, number];
+  playerIds: number[];
+};
+
+export type PlayingGraphPayload = {
+  /** The People left on the canvas, users first, in a stable order. */
+  people: PlayingGraphPerson[];
+  /** One per pair of People, `source` before `target` in the order of `people`. */
+  edges: PlayingGraphEdge[];
+  inactiveUsers: InactiveUser[];
+  identityConflicts: IdentityConflict[];
+  /** The minimum the edges were pruned with, after defaulting. */
+  minSharedSessions: number;
+};
+
+export const DEFAULT_MIN_SHARED_SESSIONS = 2;
+
+const ACCEPTED = "ACCEPTED";
+
+type Person = PlayingGraphPerson & { order: number };
+
+type Resolution = {
+  /** Every Person, users first, in a stable order. */
+  people: Person[];
+  personOfUser: Map<number, Person>;
+  personOfPlayer: Map<number, Person>;
+  inactiveUsers: InactiveUser[];
+  identityConflicts: IdentityConflict[];
+};
+
+type Attendance = {
+  /** Shared Session counts for every pair of People who share at least one. */
+  pairs: { a: Person; b: Person; sharedSessions: number }[];
+};
+
+export function buildPlayingGraph(
+  rows: PlayingGraphRows,
+  options: PlayingGraphOptions = {},
+): PlayingGraphPayload {
+  const minSharedSessions = options.minSharedSessions ?? DEFAULT_MIN_SHARED_SESSIONS;
+
+  const resolution = resolvePeople(rows);
+  const { pairs } = countAttendance(rows.sessions, resolution);
+
+  // Prune light edges first, then drop the People that leaves with no edge.
+  const kept = pairs.filter((pair) => pair.sharedSessions >= minSharedSessions);
+  const connected = new Set<Person>(kept.flatMap((pair) => [pair.a, pair.b]));
+
+  return {
+    people: resolution.people.filter((person) => connected.has(person)).map(toPayloadPerson),
+    edges: kept.map((pair) => ({
+      source: pair.a.id,
+      target: pair.b.id,
+      sharedSessions: pair.sharedSessions,
+    })),
+    inactiveUsers: resolution.inactiveUsers,
+    identityConflicts: resolution.identityConflicts,
+    minSharedSessions,
+  };
+}
+
+function toPayloadPerson(person: Person): PlayingGraphPerson {
+  const { order, ...rest } = person;
+  void order;
+  return rest;
+}
+
+/**
+ * Union-find over users and Players. Accepted Player Links are applied before Player
+ * Equivalences, each in a sorted order, so the same rows always resolve the same way
+ * whatever order they arrive in.
+ */
+function resolvePeople(rows: PlayingGraphRows): Resolution {
+  const users = [...rows.users].sort((a, b) => a.id - b.id);
+  const players = [...rows.players].sort((a, b) => a.id - b.id);
+
+  const userKey = (id: number) => `u${id}`;
+  const playerKey = (id: number) => `p${id}`;
+
+  const parent = new Map<string, string>();
+  /** The account in each set, keyed by the set's root. */
+  const userOfRoot = new Map<string, number>();
+  for (const user of users) {
+    parent.set(userKey(user.id), userKey(user.id));
+    userOfRoot.set(userKey(user.id), user.id);
+  }
+  for (const player of players) parent.set(playerKey(player.id), playerKey(player.id));
+
+  const find = (key: string): string => {
+    let root = key;
+    for (let next = parent.get(root); next !== undefined && next !== root; next = parent.get(root)) {
+      root = next;
+    }
+    parent.set(key, root);
+    return root;
+  };
+
+  const conflicts = new Map<string, { userIds: [number, number]; playerIds: Set<number> }>();
+
+  const join = (a: string, b: string, playerIds: number[]) => {
+    if (!parent.has(a) || !parent.has(b)) return;
+    const rootA = find(a);
+    const rootB = find(b);
+    if (rootA === rootB) return;
+    const userA = userOfRoot.get(rootA);
+    const userB = userOfRoot.get(rootB);
+    if (userA !== undefined && userB !== undefined) {
+      const userIds: [number, number] = userA < userB ? [userA, userB] : [userB, userA];
+      const key = userIds.join("|");
+      const conflict = conflicts.get(key) ?? { userIds, playerIds: new Set<number>() };
+      for (const id of playerIds) conflict.playerIds.add(id);
+      conflicts.set(key, conflict);
+      return;
+    }
+    // Keep the root that holds the account, if either does.
+    if (userB !== undefined) parent.set(rootA, rootB);
+    else parent.set(rootB, rootA);
+  };
+
+  const linkedUserIds = new Set<number>();
+  const links = rows.playerLinks
+    .filter((link) => link.status === ACCEPTED)
+    .sort((a, b) => a.ownerPlayerId - b.ownerPlayerId);
+  for (const link of links) {
+    linkedUserIds.add(link.ownerUserId).add(link.linkedUserId);
+    join(playerKey(link.ownerPlayerId), userKey(link.linkedUserId), [link.ownerPlayerId]);
+    if (link.linkedPlayerId !== null) {
+      join(playerKey(link.linkedPlayerId), userKey(link.ownerUserId), [link.linkedPlayerId]);
+    }
+  }
+
+  const equivalences = rows.playerEquivalences
+    .map((e): [number, number] =>
+      e.fromPlayerId < e.toPlayerId ? [e.fromPlayerId, e.toPlayerId] : [e.toPlayerId, e.fromPlayerId],
+    )
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [low, high] of equivalences) join(playerKey(low), playerKey(high), [low, high]);
+
+  const people: Person[] = [];
+  const personOfUser = new Map<number, Person>();
+  const personOfRoot = new Map<string, Person>();
+  for (const user of users) {
+    const person: Person = {
+      id: `user-${user.id}`,
+      userId: user.id,
+      label: user.username,
+      sessionsAttended: 0,
+      peopleSatWith: 0,
+      knownToUserCount: 0,
+      order: people.length,
+    };
+    people.push(person);
+    personOfUser.set(user.id, person);
+    personOfRoot.set(find(userKey(user.id)), person);
+  }
+
+  const personOfPlayer = new Map<number, Person>();
+  const namesOf = new Map<Person, string[]>();
+  const holdersOf = new Map<Person, Set<number>>();
+  const usersWithPlayers = new Set<number>();
+  // Players arrive lowest id first, so a Person without an account is named after their lowest Player.
+  for (const player of players) {
+    const root = find(playerKey(player.id));
+    let person = personOfRoot.get(root);
+    if (!person) {
+      person = {
+        id: `player-${player.id}`,
+        userId: null,
+        label: player.name,
+        sessionsAttended: 0,
+      peopleSatWith: 0,
+      knownToUserCount: 0,
+        order: people.length,
+      };
+      people.push(person);
+      personOfRoot.set(root, person);
+    }
+    personOfPlayer.set(player.id, person);
+    namesOf.set(person, [...(namesOf.get(person) ?? []), player.name]);
+    holdersOf.set(person, (holdersOf.get(person) ?? new Set<number>()).add(player.userId));
+    usersWithPlayers.add(player.userId);
+  }
+  for (const [person, holders] of holdersOf) person.knownToUserCount = holders.size;
+
+  const inactiveUsers = users
+    .filter((user) => !usersWithPlayers.has(user.id) && !linkedUserIds.has(user.id))
+    .map((user) => ({ userId: user.id, username: user.username }));
+
+  for (const [person, names] of namesOf) {
+    if (person.userId === null) person.label = mostFrequentName(names);
+  }
+
+  const identityConflicts = [...conflicts.values()]
+    .map((conflict) => ({
+      userIds: conflict.userIds,
+      playerIds: [...conflict.playerIds].sort((a, b) => a - b),
+    }))
+    .sort((a, b) => a.userIds[0] - b.userIds[0] || a.userIds[1] - b.userIds[1]);
+
+  return { people, personOfUser, personOfPlayer, inactiveUsers, identityConflicts };
+}
+
+function mostFrequentName(names: string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"))[0][0];
+}
+
+/**
+ * The attendees of a Session are its recorder plus its Players resolved to People, as a set.
+ * A Session is identified by its own id, so it counts once however many users accepted it.
+ */
+function countAttendance(sessions: SessionRow[], resolution: Resolution): Attendance {
+  const shared = new Map<string, { a: Person; b: Person; sharedSessions: number }>();
+  const seen = new Set<number>();
+
+  for (const session of sessions) {
+    if (seen.has(session.id)) continue;
+    seen.add(session.id);
+
+    const attendees = new Set<Person>();
+    const recorder = resolution.personOfUser.get(session.userId);
+    if (recorder) attendees.add(recorder);
+    for (const playerId of session.playerIds) {
+      const person = resolution.personOfPlayer.get(playerId);
+      if (person) attendees.add(person);
+    }
+
+    const sorted = [...attendees].sort((a, b) => a.order - b.order);
+    for (let i = 0; i < sorted.length; i++) {
+      sorted[i].sessionsAttended += 1;
+      for (let j = i + 1; j < sorted.length; j++) {
+        const key = `${sorted[i].order}|${sorted[j].order}`;
+        const pair = shared.get(key) ?? { a: sorted[i], b: sorted[j], sharedSessions: 0 };
+        pair.sharedSessions += 1;
+        shared.set(key, pair);
+      }
+    }
+  }
+
+  const pairs = [...shared.values()].sort((x, y) => x.a.order - y.a.order || x.b.order - y.b.order);
+  // Counted before any pruning, so the figure means "ever sat with".
+  for (const pair of pairs) {
+    pair.a.peopleSatWith += 1;
+    pair.b.peopleSatWith += 1;
+  }
+  return { pairs };
+}
