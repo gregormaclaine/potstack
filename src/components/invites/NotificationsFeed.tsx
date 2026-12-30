@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
@@ -10,6 +10,8 @@ import Modal from "@/components/ui/Modal";
 import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
 import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
+import { useServerState } from "@/hooks/useServerState";
+import { loadUnreadCount } from "@/lib/unreadCount";
 import type {
   NotificationRow,
   NotificationData,
@@ -94,7 +96,13 @@ function AdminIdBadge({ id }: { id: number }) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function NotificationsFeed({ notifications, myPlayers, isAdmin = false }: NotificationsFeedProps) {
-  const [notifList, setNotifList] = useState<NotificationRow[]>(notifications);
+  const [notifList, setNotifList] = useServerState(notifications);
+
+  // Rendering the feed marked everything read, so the count is only right once a
+  // render has arrived. This covers both opening the feed and refreshing it.
+  useEffect(() => {
+    void loadUnreadCount();
+  }, [notifications]);
 
   function replaceNotif(id: number, replacement: NotificationRow) {
     setNotifList((prev) => prev.map((n) => (n.id === id ? replacement : n)));

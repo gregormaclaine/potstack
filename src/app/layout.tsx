@@ -9,6 +9,7 @@ import PostHogProvider from "@/components/PostHogProvider";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import { SettingsProvider, type CurrencyCode } from "@/contexts/SettingsContext";
 import NotificationLoader from "@/components/layout/NotificationLoader";
+import ForegroundRefresher from "@/components/layout/ForegroundRefresher";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -73,6 +74,7 @@ export default async function RootLayout({
           <PostHogProvider>
             <SettingsProvider initialSettings={initialSettings}>
               <NotificationLoader />
+              <ForegroundRefresher />
               <Navbar />
               <TopBar />
               {children}

@@ -11,6 +11,7 @@ import { formatPercent } from '@/lib/formatters';
 import { useFormatCurrency } from '@/contexts/SettingsContext';
 import type { PlayerBreakdownRow, GroupBreakdownRow, BreakdownStatsItem } from '@/types';
 import { isLinearAffectsError, type LinearAffectsResult } from '@/lib/computeLinearAffects';
+import { useServerState } from '@/hooks/useServerState';
 
 const REFRESH_RATE_LIMIT_MS = 10 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -145,7 +146,7 @@ export default function BreakdownStatsView({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [mode, setMode] = useState<'player' | 'group'>('player');
-  const [currentLastRefreshedAt, setCurrentLastRefreshedAt] = useState(lastRefreshedAt);
+  const [currentLastRefreshedAt, setCurrentLastRefreshedAt] = useServerState(lastRefreshedAt);
   const [includeRare, setIncludeRare] = useState(true);
   const { formatCurrency, formatProfit } = useFormatCurrency();
 

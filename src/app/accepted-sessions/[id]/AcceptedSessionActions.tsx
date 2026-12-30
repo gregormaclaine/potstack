@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
+import { useServerState } from "@/hooks/useServerState";
 
 interface Props {
   acceptedSessionId: number;
@@ -21,10 +22,10 @@ export default function AcceptedSessionActions({
   originalNotes,
 }: Props) {
   const router = useRouter();
-  const [localLocation, setLocalLocation] = useState(initialLocalLocation ?? "");
+  const [localLocation, setLocalLocation] = useServerState(initialLocalLocation ?? "");
   const [editingLocation, setEditingLocation] = useState(false);
   const [savingLocation, setSavingLocation] = useState(false);
-  const [localNotes, setLocalNotes] = useState(initialLocalNotes ?? "");
+  const [localNotes, setLocalNotes] = useServerState(initialLocalNotes ?? "");
   const [editingNotes, setEditingNotes] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
   const [makingCopy, setMakingCopy] = useState(false);
