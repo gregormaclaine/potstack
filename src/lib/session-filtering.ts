@@ -2,6 +2,11 @@ import type { UnifiedSession } from '@/types';
 
 const PAGE_SIZE = 20;
 
+/** Most characters shown in a search snippet. */
+const SNIPPET_LENGTH = 140;
+/** Most characters shown before the first match when a snippet is cut. */
+const SNIPPET_LEAD = 40;
+
 /** Query parameters as Next.js hands them to a page once `searchParams` resolves. */
 export type SessionQueryParams = Record<string, string | string[] | undefined>;
 
@@ -67,10 +72,103 @@ function byNewestFirst(a: UnifiedSession, b: UnifiedSession): number {
   return Date.parse(b.date) - Date.parse(a.date) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
 }
 
+/**
+ * Lower-cases one character at a time, so that a folded text can be lined up with its original even
+ * where lower-casing changes the length.
+ */
+function foldCase(text: string): string {
+  return Array.from(text, character => character.toLowerCase()).join('');
+}
+
+function searchWords(text: string): string[] {
+  return foldCase(text).split(/\s+/).filter(Boolean);
+}
+
 function matchesText(session: UnifiedSession, text: string): boolean {
-  const fields = [session.notes, session.location].map(field => field?.toLowerCase() ?? '');
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  return words.every(word => fields.some(field => field.includes(word)));
+  const fields = [session.notes, session.location].map(field => foldCase(field ?? ''));
+  return searchWords(text).every(word => fields.some(field => field.includes(word)));
+}
+
+export interface SearchSnippetPart {
+  text: string;
+  matched: boolean;
+}
+
+/** An excerpt of one field of a session, showing why it matched a free-text search. */
+export interface SearchSnippet {
+  field: 'notes' | 'location';
+  /** Consecutive pieces of the user's own text. Plain text, never markup. */
+  parts: SearchSnippetPart[];
+  /** Whether text was left out before or after the excerpt. */
+  cutBefore: boolean;
+  cutAfter: boolean;
+}
+
+/** For each character, whether it is part of any occurrence of any word. */
+function markMatches(characters: string[], words: string[]): boolean[] {
+  const folded = characters.map(foldCase);
+  const haystack = folded.join('');
+  // The character each position of the folded text came from.
+  const origins = folded.flatMap((character, i) => Array.from({ length: character.length }, () => i));
+  const matched = characters.map(() => false);
+
+  for (const word of words) {
+    for (let at = haystack.indexOf(word); at !== -1; at = haystack.indexOf(word, at + 1)) {
+      matched.fill(true, origins[at], origins[at + word.length - 1] + 1);
+    }
+  }
+  return matched;
+}
+
+/** The range to excerpt around the first match, cut between words where there is a space to cut at. */
+function snippetWindow(characters: string[], firstMatch: number): { start: number; end: number } {
+  const length = characters.length;
+  const isSpace = (character: string) => /\s/.test(character);
+
+  let start = Math.max(0, Math.min(firstMatch - SNIPPET_LEAD, length - SNIPPET_LENGTH));
+  let end = Math.min(length, start + SNIPPET_LENGTH);
+
+  if (start > 0) {
+    const space = characters.findIndex((character, i) => i >= start && i < firstMatch && isSpace(character));
+    if (space !== -1) start = space + 1;
+  }
+  if (end < length) {
+    const space = characters.findLastIndex((character, i) => i <= end && i > firstMatch && isSpace(character));
+    if (space !== -1) end = space;
+  }
+  return { start, end };
+}
+
+function toParts(characters: string[], matched: boolean[]): SearchSnippetPart[] {
+  const parts: SearchSnippetPart[] = [];
+  characters.forEach((character, i) => {
+    const last = parts.at(-1);
+    if (last?.matched === matched[i]) last.text += character;
+    else parts.push({ text: character, matched: matched[i] });
+  });
+  return parts;
+}
+
+/** Excerpts of the Notes and location that contain any of the searched words, Notes first. */
+export function getSearchSnippets(session: UnifiedSession, text: string): SearchSnippet[] {
+  const words = searchWords(text);
+
+  return (['notes', 'location'] as const).flatMap(field => {
+    const characters = Array.from(session[field]?.trim() ?? '');
+    const matched = markMatches(characters, words);
+    const firstMatch = matched.indexOf(true);
+    if (firstMatch === -1) return [];
+
+    const { start, end } = snippetWindow(characters, firstMatch);
+    return [
+      {
+        field,
+        parts: toParts(characters.slice(start, end), matched.slice(start, end)),
+        cutBefore: start > 0,
+        cutAfter: end < characters.length,
+      },
+    ];
+  });
 }
 
 /** Whether a session passes every active filter. */
