@@ -6,6 +6,9 @@ import { isPushServiceEndpoint } from "@/lib/pushService";
 
 const SEND_TIMEOUT_MS = 10_000;
 
+/** Where tapping a Push leads. public/sw.js can't import this, so it has its own copy: keep them the same. */
+const FEED_URL = "/notifications";
+
 /** What the service worker (public/sw.js) receives. */
 interface PushPayload extends PushMessage {
   url: string;
@@ -24,6 +27,7 @@ interface VapidDetails {
 interface SendPushArgs {
   recipientUserId: number;
   notificationId: number;
+  tag: string;
   message: PushMessage;
 }
 
@@ -31,7 +35,12 @@ interface SendPushArgs {
  * Pushes one Notification to all of its recipient's Push Devices. Does nothing
  * when Push is not configured. Never rejects, so callers needn't await it.
  */
-export async function sendPush({ recipientUserId, notificationId, message }: SendPushArgs): Promise<void> {
+export async function sendPush({
+  recipientUserId,
+  notificationId,
+  tag,
+  message,
+}: SendPushArgs): Promise<void> {
   const vapidDetails = readVapidDetails();
   if (!vapidDetails) return;
 
@@ -41,9 +50,9 @@ export async function sendPush({ recipientUserId, notificationId, message }: Sen
 
     const payload: PushPayload = {
       ...message,
-      url: "/notifications",
+      url: FEED_URL,
       badge: await prisma.notification.count({ where: { userId: recipientUserId, read: false } }),
-      tag: `notification-${notificationId}`,
+      tag,
     };
     const body = JSON.stringify(payload);
     await Promise.all(devices.map((device) => sendToDevice(device, body, vapidDetails)));
