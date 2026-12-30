@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { clsx } from 'clsx';
 import { useFeatureFlagEnabled } from 'posthog-js/react';
 import Badge from '@/components/ui/Badge';
+import Tooltip from '@/components/ui/Tooltip';
 import AvgProfitChart from '@/components/breakdowns/AvgProfitChart';
 import WinRateChart from '@/components/breakdowns/WinRateChart';
 import { GROUP_COLORS } from '@/components/players/PlayerList';
@@ -132,21 +133,25 @@ export default function BreakdownsView({ sessions, playerGroupMap, groups }: Bre
             <h1 className='text-2xl font-bold text-zinc-100'>Breakdowns</h1>
             <p className='mt-1 text-sm text-zinc-500'>Your session stats grouped by player or group</p>
           </div>
-          <div className='group relative mt-1.5'>
-            <div className='flex h-5 w-5 cursor-default items-center justify-center rounded-full border border-zinc-600 text-xs font-semibold text-zinc-400 select-none'>
-              ?
-            </div>
-            <div className='pointer-events-none absolute left-1/2 top-7 z-10 w-64 -translate-x-1/2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-400 opacity-0 shadow-lg transition-opacity group-hover:opacity-100'>
-              <p>
-                <span className='font-semibold text-zinc-200'>By Player</span> only shows players who have
-                appeared in at least 3 of your sessions.
-              </p>
-              <p className='mt-1'>
-                <span className='font-semibold text-zinc-200'>By Group</span> includes a session under a group
-                when at least half of the grouped players in that session belong to it.
-              </p>
-            </div>
-          </div>
+          <Tooltip
+            label='About these breakdowns'
+            side='bottom'
+            className='mt-1.5 flex h-5 w-5 shrink-0 cursor-default items-center justify-center rounded-full border border-zinc-600 text-xs font-semibold text-zinc-400 select-none'
+            content={
+              <>
+                <span className='block'>
+                  <span className='font-semibold text-zinc-200'>By Player</span> only shows players who have
+                  appeared in at least 3 of your sessions.
+                </span>
+                <span className='mt-1 block'>
+                  <span className='font-semibold text-zinc-200'>By Group</span> includes a session under a group
+                  when at least half of the grouped players in that session belong to it.
+                </span>
+              </>
+            }
+          >
+            ?
+          </Tooltip>
           <div className='sm:hidden ml-auto'>
             <div className='inline-flex rounded-lg border border-zinc-700 bg-zinc-900 p-1'>
               <button

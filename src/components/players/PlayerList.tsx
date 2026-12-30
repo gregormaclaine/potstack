@@ -6,6 +6,7 @@ import { clsx } from "clsx";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
+import Tooltip from "@/components/ui/Tooltip";
 import LinkPlayerModal from "@/components/players/LinkPlayerModal";
 import AddLinkedPlayerModal from "@/components/players/AddLinkedPlayerModal";
 import { formatDate } from "@/lib/formatters";
@@ -366,16 +367,13 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
           <Button size="sm" variant="secondary" onClick={() => setShowAddLinked(true)}>
             Add Linked Player
           </Button>
-          <div className="group relative">
-            <button className="flex h-5 w-5 items-center justify-center rounded-full border border-zinc-600 text-xs font-medium text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-300">
-              ?
-            </button>
-            <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 w-64 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-400 opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-              To add an unlinked player (someone without an account), just type
-              their name when recording a session — no need to add them here
-              first.
-            </div>
-          </div>
+          <Tooltip
+            label="About adding players"
+            content="To add an unlinked player (someone without an account), just type their name when recording a session — no need to add them here first."
+            className="flex h-5 w-5 items-center justify-center rounded-full border border-zinc-600 text-xs font-medium text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-300"
+          >
+            ?
+          </Tooltip>
         </div>
       </div>
 
