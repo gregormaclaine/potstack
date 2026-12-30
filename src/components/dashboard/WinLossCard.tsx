@@ -62,7 +62,7 @@ export default function WinLossCard({ data, timeline }: WinLossCardProps) {
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-      <div className="mb-3 flex h-5 items-center justify-between gap-2">
+      <div className="mb-3 flex min-h-5 items-center sm:h-5 justify-between gap-2">
         <h2 className="text-sm font-semibold text-zinc-300">
           Profit / Loss per Session
         </h2>
@@ -71,7 +71,7 @@ export default function WinLossCard({ data, timeline }: WinLossCardProps) {
             aria-label="Group profit by"
             value={effective}
             onChange={(e) => select(parseGrouping(e.target.value))}
-            className="h-5 rounded border border-zinc-700 bg-zinc-800 py-0 pl-1.5 pr-1 text-[11px] leading-none font-medium text-zinc-400 transition-colors hover:text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="h-7 rounded border border-zinc-700 bg-zinc-800 py-0 pl-1.5 pr-1 text-base sm:h-5 sm:text-[11px] leading-none font-medium text-zinc-400 transition-colors hover:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
             {WIN_LOSS_GROUPING_OPTIONS.filter((opt) =>
               allowed.includes(opt.value)

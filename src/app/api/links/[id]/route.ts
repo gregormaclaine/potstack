@@ -78,6 +78,7 @@ export async function PATCH(
       deleteLinkRequestReceivedNotification(link.id, userId),
       createNotification({
         userId,
+        causedByUserId: userId,
         data: {
           type: "link_rejected_received",
           otherUsername: link.ownerUser.username,
@@ -86,6 +87,7 @@ export async function PATCH(
       }),
       createNotification({
         userId: link.ownerUserId,
+        causedByUserId: userId,
         data: {
           type: "link_rejected_sent",
           otherUsername: link.linkedUser.username,
@@ -146,6 +148,7 @@ export async function PATCH(
     // Acceptor (linkedUser): "You linked @ownerUsername to your player 'targetPlayer'"
     createNotification({
       userId,
+      causedByUserId: userId,
       data: {
         type: "link_accepted",
         otherUsername: link.ownerUser.username,
@@ -155,6 +158,7 @@ export async function PATCH(
     // Requester (ownerUser): "You linked @linkedUsername to your player 'ownerPlayer'"
     createNotification({
       userId: link.ownerUserId,
+      causedByUserId: userId,
       data: {
         type: "link_accepted",
         otherUsername: link.linkedUser.username,
@@ -212,6 +216,7 @@ export async function DELETE(
     await Promise.all([
       createNotification({
         userId: link.ownerUserId,
+        causedByUserId: userId,
         data: {
           type: "link_broken",
           otherUsername:   link.linkedUser.username,
@@ -221,6 +226,7 @@ export async function DELETE(
       }),
       createNotification({
         userId: link.linkedUserId,
+        causedByUserId: userId,
         data: {
           type: "link_broken",
           otherUsername:   link.ownerUser.username,

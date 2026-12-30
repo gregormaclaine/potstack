@@ -1,12 +1,16 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
+import TopBar from "@/components/layout/TopBar";
+import TabBar from "@/components/layout/TabBar";
 import PostHogProvider from "@/components/PostHogProvider";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import { SettingsProvider, type CurrencyCode } from "@/contexts/SettingsContext";
 import NotificationLoader from "@/components/layout/NotificationLoader";
+import ForegroundRefresher from "@/components/layout/ForegroundRefresher";
+import PushDeviceSync from "@/components/layout/PushDeviceSync";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -25,7 +29,20 @@ export const metadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
-  manifest: "/site.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "PotStack",
+    statusBarStyle: "black-translucent",
+  },
+  other: {
+    // Next only emits the unprefixed `mobile-web-app-capable`; older iOS needs this one.
+    "apple-mobile-web-app-capable": "yes",
+  },
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: "#09090b",
 };
 
 export default async function RootLayout({
@@ -58,8 +75,12 @@ export default async function RootLayout({
           <PostHogProvider>
             <SettingsProvider initialSettings={initialSettings}>
               <NotificationLoader />
+              <ForegroundRefresher />
+              <PushDeviceSync />
               <Navbar />
+              <TopBar />
               {children}
+              <TabBar />
               <ImpersonationBanner />
             </SettingsProvider>
           </PostHogProvider>

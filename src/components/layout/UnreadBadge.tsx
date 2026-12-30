@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useNotificationStore } from "@/stores/notificationStore";
 
-export default function InviteBadge() {
+export default function UnreadBadge() {
   const count = useNotificationStore((s) => s.unreadCount);
   const pathname = usePathname();
 

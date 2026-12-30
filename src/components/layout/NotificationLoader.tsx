@@ -2,25 +2,32 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useNotificationStore } from "@/stores/notificationStore";
+import { loadUnreadCount } from "@/lib/unreadCount";
 
+/** The same as PUSH_RECEIVED_MESSAGE in public/sw.js, which can't import this. */
+const PUSH_RECEIVED_MESSAGE = "push-received";
+
+function isPushReceivedMessage(data: unknown): boolean {
+  return typeof data === "object" && data !== null && "type" in data && data.type === PUSH_RECEIVED_MESSAGE;
+}
+
+/** Loads the Unread count on every page change and whenever a Push arrives. */
 export default function NotificationLoader() {
   const pathname = usePathname();
-  const setUnreadCount = useNotificationStore((s) => s.setUnreadCount);
 
   useEffect(() => {
-    async function fetchCount() {
-      try {
-        const res = await fetch("/api/notifications/count");
-        if (!res.ok) return;
-        const data: { count: number } = await res.json();
-        setUnreadCount(data.count);
-      } catch {
-        // silently ignore
-      }
+    void loadUnreadCount();
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const { serviceWorker } = navigator;
+    function handleMessage(event: MessageEvent<unknown>) {
+      if (isPushReceivedMessage(event.data)) void loadUnreadCount();
     }
-    fetchCount();
-  }, [pathname, setUnreadCount]);
+    serviceWorker.addEventListener("message", handleMessage);
+    return () => serviceWorker.removeEventListener("message", handleMessage);
+  }, []);
 
   return null;
 }

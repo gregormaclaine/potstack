@@ -6,10 +6,12 @@ import { clsx } from "clsx";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Modal from "@/components/ui/Modal";
+import Tooltip from "@/components/ui/Tooltip";
 import LinkPlayerModal from "@/components/players/LinkPlayerModal";
 import AddLinkedPlayerModal from "@/components/players/AddLinkedPlayerModal";
 import { formatDate } from "@/lib/formatters";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { useServerState } from "@/hooks/useServerState";
 import type { PlayerWithStats, PlayerGroup, PlayerLinkSummary } from "@/types";
 
 // Fixed colour palette for groups
@@ -45,8 +47,8 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
   const router = useRouter();
 
   // ── Player state ──────────────────────────────────────────────────────────
-  const [players, setPlayers] = useState(initialPlayers);
-  const [links, setLinks] = useState(initialLinks);
+  const [players, setPlayers] = useServerState(initialPlayers);
+  const [links, setLinks] = useServerState(initialLinks);
   const [linkingPlayer, setLinkingPlayer] = useState<PlayerWithStats | null>(null);
   const [showAddLinked, setShowAddLinked] = useState(false);
   const [search, setSearch] = useState("");
@@ -59,7 +61,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
   const [loading, setLoading] = useState(false);
 
   // ── Group state ───────────────────────────────────────────────────────────
-  const [groups, setGroups] = useState(initialGroups);
+  const [groups, setGroups] = useServerState(initialGroups);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupColor, setNewGroupColor] = useState("emerald");
   const [newGroupError, setNewGroupError] = useState("");
@@ -260,6 +262,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                     if (e.key === "Escape") setEditingGroupId(null);
                   }}
                   autoFocus
+                  enterKeyHint="done"
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex gap-1">
@@ -324,6 +327,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                   if (e.key === "Escape") setShowNewGroupForm(false);
                 }}
                 autoFocus
+                enterKeyHint="done"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex gap-1">
@@ -360,22 +364,19 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
           placeholder="Search players..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          wrapperClassName="flex-1"
+          wrapperClassName="min-w-0 flex-1"
         />
         <div className="relative flex shrink-0 items-center gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => setShowAddLinked(true)}>
             Add Linked Player
           </Button>
-          <div className="group relative">
-            <button className="flex h-5 w-5 items-center justify-center rounded-full border border-zinc-600 text-xs font-medium text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-300">
-              ?
-            </button>
-            <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 w-64 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-400 opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-              To add an unlinked player (someone without an account), just type
-              their name when recording a session — no need to add them here
-              first.
-            </div>
-          </div>
+          <Tooltip
+            label="About adding players"
+            content="To add an unlinked player (someone without an account), just type their name when recording a session — no need to add them here first."
+            className="flex h-5 w-5 items-center justify-center rounded-full border border-zinc-600 text-xs font-medium text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-300"
+          >
+            ?
+          </Tooltip>
         </div>
       </div>
 
@@ -421,6 +422,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                           if (e.key === "Escape") setEditingId(null);
                         }}
                         autoFocus
+                        enterKeyHint="done"
                       />
                       <Button size="sm" loading={loading} onClick={() => saveEdit(player.id)}>
                         Save
@@ -442,7 +444,7 @@ export default function PlayerList({ initialPlayers, initialGroups, initialLinks
                     onChange={(e) =>
                       assignGroup(player.id, e.target.value === "" ? null : Number(e.target.value))
                     }
-                    className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
+                    className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-base sm:text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-50"
                   >
                     <option value="">None</option>
                     {groups.map((g) => (

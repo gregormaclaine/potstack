@@ -3,13 +3,13 @@
 import {
   createContext,
   useContext,
-  useState,
   type ReactNode,
 } from "react";
 import {
   formatCurrency as baseFmtCurrency,
   formatProfit as baseFmtProfit,
 } from "@/lib/formatters";
+import { useServerState } from "@/hooks/useServerState";
 
 export type CurrencyCode =
   | "GBP"
@@ -47,8 +47,8 @@ export function SettingsProvider({
   children: ReactNode;
   initialSettings: InitialSettings;
 }) {
-  const [curvedCharts, setCurvedChartsState] = useState(initialSettings.curvedCharts);
-  const [currency, setCurrencyState] = useState<CurrencyCode>(initialSettings.currency);
+  const [curvedCharts, setCurvedChartsState] = useServerState(initialSettings.curvedCharts);
+  const [currency, setCurrencyState] = useServerState(initialSettings.currency);
 
   function setCurvedCharts(v: boolean) {
     setCurvedChartsState(v);

@@ -32,14 +32,14 @@ export default function EventSelector({ events, currentEventId }: EventSelectorP
   const dotColor = selected ? getEventColor(selected.color).dot : null;
 
   return (
-    <div className="relative flex items-center gap-2">
+    <div className="relative flex min-w-0 items-center gap-2">
       {dotColor && (
         <span className={`h-2 w-2 flex-shrink-0 rounded-full ${dotColor}`} />
       )}
       <select
         value={currentEventId ?? ""}
         onChange={handleChange}
-        className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+        className="min-w-0 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-base sm:text-xs font-medium text-zinc-200 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
       >
         <option value="">All Events</option>
         {events.map((ev) => (
