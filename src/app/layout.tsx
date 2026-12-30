@@ -3,6 +3,8 @@ import { Geist } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
+import TopBar from "@/components/layout/TopBar";
+import TabBar from "@/components/layout/TabBar";
 import PostHogProvider from "@/components/PostHogProvider";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
 import { SettingsProvider, type CurrencyCode } from "@/contexts/SettingsContext";
@@ -72,7 +74,9 @@ export default async function RootLayout({
             <SettingsProvider initialSettings={initialSettings}>
               <NotificationLoader />
               <Navbar />
+              <TopBar />
               {children}
+              <TabBar />
               <ImpersonationBanner />
             </SettingsProvider>
           </PostHogProvider>
