@@ -4,18 +4,19 @@ import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
 import SessionForm from "@/components/sessions/SessionForm";
 import { formatDate } from "@/lib/formatters";
+import { parseReturnTarget, type SessionQueryParams } from "@/lib/session-filtering";
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<SessionQueryParams>;
 }
 
 export default async function EditSessionPage({ params, searchParams }: PageProps) {
   const userSession = await auth();
   const userId = Number(userSession!.user!.id);
 
-  const [{ id }, { page }] = await Promise.all([params, searchParams]);
-  const returnUrl = `/sessions${page && page !== "1" ? `?page=${page}` : ""}`;
+  const [{ id }, { returnTo }] = await Promise.all([params, searchParams]);
+  const returnUrl = parseReturnTarget(returnTo);
 
   const session = await prisma.session.findUnique({
     where: { id: Number(id), userId },

@@ -3,26 +3,30 @@ import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import PageWrapper from '@/components/layout/PageWrapper';
 import SessionsView from '@/components/sessions/SessionsView';
-import { fetchPagedForUser } from '@/lib/unified-session';
+import { listSessions, parseSessionCriteria, type SessionQueryParams } from '@/lib/session-filtering';
+import { fetchAllForUser } from '@/lib/unified-session';
 import type { PokerEvent } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<SessionQueryParams>;
 }
 
 export default async function SessionsPage({ searchParams }: PageProps) {
   const userSession = await auth();
   const userId = Number(userSession!.user!.id);
 
-  const { page: pageParam } = await searchParams;
-  const page = Math.max(1, Number(pageParam ?? '1'));
-  const limit = 20;
-
-  const [{ sessions, total }, rawEvents, pendingInviteCount] = await Promise.all([
-    fetchPagedForUser(userId, page, limit),
+  const [params, allSessions, rawEvents, players, playerGroups, pendingInviteCount] = await Promise.all([
+    searchParams,
+    fetchAllForUser(userId),
     prisma.event.findMany({ where: { userId }, orderBy: { startDate: 'desc' } }),
+    prisma.player.findMany({ where: { userId }, select: { id: true, name: true } }),
+    prisma.playerGroup.findMany({
+      where: { userId },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, color: true },
+    }),
     prisma.sessionInvite.count({ where: { inviteeId: userId, status: 'PENDING' } }),
   ]);
 
@@ -35,6 +39,9 @@ export default async function SessionsPage({ searchParams }: PageProps) {
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),
   }));
+
+  const criteria = parseSessionCriteria(params, { events, players, playerGroups });
+  const result = listSessions(allSessions, criteria, events);
 
   return (
     <PageWrapper>
@@ -53,11 +60,11 @@ export default async function SessionsPage({ searchParams }: PageProps) {
         </Link>
       )}
       <SessionsView
-        sessions={sessions}
+        criteria={criteria}
+        result={result}
         initialEvents={events}
-        total={total}
-        page={page}
-        totalPages={Math.ceil(total / limit)}
+        players={players}
+        playerGroups={playerGroups}
       />
     </PageWrapper>
   );

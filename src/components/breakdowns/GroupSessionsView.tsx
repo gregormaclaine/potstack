@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { clsx } from "clsx";
 import Badge from "@/components/ui/Badge";
 import CumulativeProfitByPlayerChart from "@/components/breakdowns/CumulativeProfitByPlayerChart";
-import { GROUP_COLORS } from "@/components/players/PlayerList";
+import { getGroupColor } from "@/components/players/PlayerList";
+import PlayerMultiSelect from "@/components/players/PlayerMultiSelect";
 import {
   getSessionsForGroup,
   buildGroupSessionPlayerRows,
@@ -109,7 +110,6 @@ export default function GroupSessionsView({
   const router = useRouter();
   const searchParams = useSearchParams();
   const pendingHiddenKeysRef = useRef<string[] | null>(null);
-  const pickerRef = useRef<HTMLDivElement>(null);
 
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(() => {
     const g = searchParams.get("group");
@@ -121,8 +121,6 @@ export default function GroupSessionsView({
     const raw = searchParams.get("extra");
     return raw ? raw.split(",").map(Number).filter(Boolean) : [];
   });
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerQuery, setPickerQuery] = useState("");
   const [strictMode, setStrictMode] = useState<boolean>(() => searchParams.get("strict") === "1");
   const [hiddenPlayerKeys, setHiddenPlayerKeys] = useState<Set<string>>(() => {
     const raw = searchParams.get("hidden");
@@ -186,13 +184,9 @@ export default function GroupSessionsView({
     [filteredSessions, selectedGroupId, playerGroupMapObj, extraPlayerIdSet]
   );
 
-  const availableForPicker = useMemo(
-    () =>
-      players
-        .filter((p) => p.groupId !== selectedGroupId && !extraPlayerIds.includes(p.id))
-        .filter((p) => pickerQuery === "" || p.name.toLowerCase().includes(pickerQuery.toLowerCase()))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [players, selectedGroupId, extraPlayerIds, pickerQuery]
+  const selectedGroupMemberIds = useMemo(
+    () => players.filter((p) => p.groupId === selectedGroupId).map((p) => p.id),
+    [players, selectedGroupId]
   );
 
   const sessionDetails = useMemo(
@@ -233,19 +227,6 @@ export default function GroupSessionsView({
       setExtraPlayerIds([]);
     }
   }, [selectedGroupId]);
-
-  // Close picker on outside click
-  useEffect(() => {
-    if (!pickerOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setPickerOpen(false);
-        setPickerQuery("");
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [pickerOpen]);
 
   // Sync all filter state to URL params
   useEffect(() => {
@@ -320,16 +301,6 @@ export default function GroupSessionsView({
     return search.label || autoLabel();
   }
 
-  function addExtraPlayer(id: number) {
-    setExtraPlayerIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setPickerOpen(false);
-    setPickerQuery("");
-  }
-
-  function removeExtraPlayer(id: number) {
-    setExtraPlayerIds((prev) => prev.filter((p) => p !== id));
-  }
-
   function handleSort(key: SortKey) {
     if (key === sortKey) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -375,7 +346,7 @@ export default function GroupSessionsView({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-zinc-500 mr-1">Group</span>
           {groups.map((g) => {
-            const colors = GROUP_COLORS[g.color] ?? GROUP_COLORS.zinc;
+            const colors = getGroupColor(g.color);
             const isSelected = selectedGroupId === g.id;
             return (
               <button
@@ -440,60 +411,12 @@ export default function GroupSessionsView({
 
         {/* Extra player picker — only when a group is selected */}
         {selectedGroupId !== null && (
-          <div className="flex flex-wrap items-center gap-2">
-            {extraPlayerIds.map((id) => {
-              const p = players.find((pl) => pl.id === id);
-              if (!p) return null;
-              return (
-                <span key={id} className="flex items-center gap-1 rounded-full border border-zinc-600 bg-zinc-800 pl-3 pr-1.5 py-1 text-xs text-zinc-300">
-                  {p.name}
-                  <button
-                    onClick={() => removeExtraPlayer(id)}
-                    className="ml-1 text-zinc-500 hover:text-red-400 transition-colors"
-                  >
-                    ×
-                  </button>
-                </span>
-              );
-            })}
-            <div ref={pickerRef} className="relative">
-              <button
-                onClick={() => setPickerOpen((v) => !v)}
-                className="flex items-center gap-1.5 rounded-full border border-dashed border-zinc-600 px-3 py-1 text-xs text-zinc-500 hover:border-zinc-400 hover:text-zinc-300 transition-colors"
-              >
-                + Add players
-              </button>
-              {pickerOpen && (
-                <div className="absolute left-0 top-8 z-20 w-56 rounded-lg border border-zinc-700 bg-zinc-900 shadow-lg">
-                  <div className="p-2 border-b border-zinc-800">
-                    <input
-                      autoFocus
-                      type="text"
-                      placeholder="Search players..."
-                      value={pickerQuery}
-                      onChange={(e) => setPickerQuery(e.target.value)}
-                      className="w-full rounded-md bg-zinc-800 px-2 py-1.5 text-base sm:text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none"
-                    />
-                  </div>
-                  <ul className="max-h-48 overflow-y-auto py-1">
-                    {availableForPicker.length === 0 && (
-                      <li className="px-3 py-2 text-xs text-zinc-600">No players found</li>
-                    )}
-                    {availableForPicker.map((p) => (
-                      <li key={p.id}>
-                        <button
-                          onClick={() => addExtraPlayer(p.id)}
-                          className="w-full px-3 py-1.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 transition-colors"
-                        >
-                          {p.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
+          <PlayerMultiSelect
+            players={players}
+            selectedIds={extraPlayerIds}
+            onChange={setExtraPlayerIds}
+            excludeIds={selectedGroupMemberIds}
+          />
         )}
       </div>
 
