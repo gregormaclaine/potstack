@@ -23,7 +23,7 @@ export default function ImpersonationBanner() {
   }
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between border-t border-amber-500/40 bg-amber-950/90 px-4 py-2.5 backdrop-blur-sm">
+    <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between border-t border-amber-500/40 bg-amber-950/90 px-safe-4 pt-2.5 pb-safe-2.5 backdrop-blur-sm">
       <div className="flex items-center gap-3 text-sm">
         <span className="font-semibold text-amber-400">Impersonating</span>
         <span className="font-bold text-white">{session.user.name}</span>
