@@ -149,9 +149,11 @@ interface SessionsViewProps {
   criteria: SessionCriteria;
   result: SessionListResult;
   initialEvents: PokerEvent[];
+  /** The user's own Players, offered by the Player filter. */
+  players: { id: number; name: string }[];
 }
 
-export default function SessionsView({ criteria, result, initialEvents }: SessionsViewProps) {
+export default function SessionsView({ criteria, result, initialEvents, players }: SessionsViewProps) {
   const { sessions, matchCount, totalCount, netProfit, page, totalPages } = result;
   const isFiltered = hasActiveFilters(criteria);
   const filters = useSessionFilters(criteria);
@@ -333,7 +335,7 @@ export default function SessionsView({ criteria, result, initialEvents }: Sessio
   return (
     <>
       {header}
-      <SessionFilters {...filters} events={events} />
+      <SessionFilters {...filters} events={events} players={players} />
       <p className="mb-3 text-sm text-zinc-500">
         {isFiltered && `${matchCount} of `}
         {totalCount} session{totalCount !== 1 ? "s" : ""}

@@ -20,6 +20,8 @@ export interface SessionCriteria {
   page: number;
   /** Words that must all appear in the Notes or location. Trimmed, never empty. */
   text?: string;
+  /** The user's Players who must all have played. No duplicates, never empty. */
+  playerIds?: number[];
   /** The Event whose date range sessions must fall within. */
   eventId?: number;
   /** First day to include, as `YYYY-MM-DD`. */
@@ -56,6 +58,12 @@ function parseKnownId(value: string | undefined, known: { id: number }[]): numbe
   return known.find(({ id }) => id === Number(value))?.id;
 }
 
+/** Reads a comma-separated list of ids. Undefined when none of them are known. */
+function parseKnownIds(value: string | undefined, known: { id: number }[]): number[] | undefined {
+  const ids = (value ?? '').split(',').flatMap(part => parseKnownId(part, known) ?? []);
+  return ids.length > 0 ? Array.from(new Set(ids)) : undefined;
+}
+
 /** Accepts only a real calendar day written as `YYYY-MM-DD`. */
 function parseDay(value: string | undefined): string | undefined {
   if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
@@ -66,6 +74,7 @@ function parseDay(value: string | undefined): string | undefined {
 
 /** The user's own records that a URL may name. Ids of anything else are dropped. */
 export interface KnownFilterOptions {
+  players?: { id: number }[];
   events?: { id: number }[];
 }
 
@@ -74,6 +83,7 @@ export function parseSessionCriteria(params: SessionQueryParams, known: KnownFil
   return {
     page: parsePage(firstValue(params.page)),
     text: firstValue(params.q)?.trim() || undefined,
+    playerIds: parseKnownIds(firstValue(params.players), known.players ?? []),
     eventId: parseKnownId(firstValue(params.event), known.events ?? []),
     from: parseDay(firstValue(params.from)),
     to: parseDay(firstValue(params.to)),
@@ -84,6 +94,7 @@ export function parseSessionCriteria(params: SessionQueryParams, known: KnownFil
 export function sessionsHref(criteria: SessionCriteria): string {
   const params = new URLSearchParams();
   if (criteria.text !== undefined) params.set('q', criteria.text);
+  if (criteria.playerIds !== undefined) params.set('players', criteria.playerIds.join(','));
   if (criteria.eventId !== undefined) params.set('event', String(criteria.eventId));
   if (criteria.from !== undefined) params.set('from', criteria.from);
   if (criteria.to !== undefined) params.set('to', criteria.to);
@@ -226,9 +237,15 @@ function matchesEvent(session: UnifiedSession, event: PokerEvent | undefined): b
   return day >= dayOf(event.startDate) && day <= dayOf(event.endDate);
 }
 
+/** A recorder's Player with no mapping to one of the user's has a null `playerId`, so never counts. */
+function matchesPlayers(session: UnifiedSession, playerIds: number[]): boolean {
+  return playerIds.every(id => session.players.some(player => player.playerId === id));
+}
+
 /** Whether a session passes every active filter. */
 function matchesFilters(session: UnifiedSession, criteria: SessionCriteria, events: PokerEvent[]): boolean {
   if (criteria.text !== undefined && !matchesText(session, criteria.text)) return false;
+  if (criteria.playerIds !== undefined && !matchesPlayers(session, criteria.playerIds)) return false;
   if (criteria.eventId !== undefined && !matchesEvent(session, events.find(e => e.id === criteria.eventId))) return false;
   if (criteria.from !== undefined && dayOf(session.date) < criteria.from) return false;
   if (criteria.to !== undefined && dayOf(session.date) > criteria.to) return false;

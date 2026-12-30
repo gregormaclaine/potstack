@@ -17,10 +17,11 @@ export default async function SessionsPage({ searchParams }: PageProps) {
   const userSession = await auth();
   const userId = Number(userSession!.user!.id);
 
-  const [params, allSessions, rawEvents, pendingInviteCount] = await Promise.all([
+  const [params, allSessions, rawEvents, players, pendingInviteCount] = await Promise.all([
     searchParams,
     fetchAllForUser(userId),
     prisma.event.findMany({ where: { userId }, orderBy: { startDate: 'desc' } }),
+    prisma.player.findMany({ where: { userId }, select: { id: true, name: true } }),
     prisma.sessionInvite.count({ where: { inviteeId: userId, status: 'PENDING' } }),
   ]);
 
@@ -34,7 +35,7 @@ export default async function SessionsPage({ searchParams }: PageProps) {
     updatedAt: e.updatedAt.toISOString(),
   }));
 
-  const criteria = parseSessionCriteria(params, { events });
+  const criteria = parseSessionCriteria(params, { players, events });
   const result = listSessions(allSessions, criteria, events);
 
   return (
@@ -53,7 +54,7 @@ export default async function SessionsPage({ searchParams }: PageProps) {
           <span className='text-emerald-500'>View →</span>
         </Link>
       )}
-      <SessionsView criteria={criteria} result={result} initialEvents={events} />
+      <SessionsView criteria={criteria} result={result} initialEvents={events} players={players} />
     </PageWrapper>
   );
 }
