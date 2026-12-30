@@ -18,6 +18,8 @@ interface PlayerMultiSelectProps {
   excludeIds?: number[];
   /** Text of the button that opens the picker. */
   label?: string;
+  /** Whether to draw a removable chip for each selected Player. Turn off when the caller draws its own. */
+  showChips?: boolean;
 }
 
 export default function PlayerMultiSelect({
@@ -26,6 +28,7 @@ export default function PlayerMultiSelect({
   onChange,
   excludeIds,
   label = "+ Add players",
+  showChips = true,
 }: PlayerMultiSelectProps) {
   const [query, setQuery] = useState("");
   const { open, setOpen, containerRef } = usePopover(() => setQuery(""));
@@ -50,7 +53,7 @@ export default function PlayerMultiSelect({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {selectedIds.map((id) => {
+      {showChips && selectedIds.map((id) => {
         const p = players.find((pl) => pl.id === id);
         if (!p) return null;
         return (
