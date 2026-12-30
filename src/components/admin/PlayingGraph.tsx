@@ -7,8 +7,12 @@ import {
   DEFAULT_MIN_SHARED_SESSIONS,
   DEFAULT_PLAYING_GRAPH_WINDOW,
   PLAYING_GRAPH_WINDOWS,
+  parsePlayingGraphWindow,
 } from "@/lib/playing-graph";
+import PlayingGraphClustersTable from "./PlayingGraphClustersTable";
 import PlayingGraphDataQuality from "./PlayingGraphDataQuality";
+import PlayingGraphPersonPanel from "./PlayingGraphPersonPanel";
+import { CLUSTER_COLORS, clusterColor, countOf } from "./playingGraphDisplay";
 import type {
   PlayingCluster,
   PlayingGraphPayload,
@@ -20,21 +24,8 @@ type PersonNode = NodeObject & PlayingGraphPerson;
 type SharedSessionsLink = LinkObject<PersonNode> & { sharedSessions: number };
 type CanvasData = { nodes: PersonNode[]; links: SharedSessionsLink[] };
 
-/** One per Playing Cluster, in cluster order; reused in turn if there are more clusters than colours. */
-const CLUSTER_COLORS = [
-  "#f59e0b",
-  "#38bdf8",
-  "#34d399",
-  "#fb7185",
-  "#a78bfa",
-  "#a3e635",
-  "#fb923c",
-  "#2dd4bf",
-  "#f472b6",
-  "#94a3b8",
-];
 const NO_ACCOUNT_RADIUS = 4;
-/** How much of a node or line outside the selected Person's table still shows. */
+/** How much of a node or line that is neither the selected Person nor one of their neighbours still shows. */
 const DIMMED_ALPHA = 0.12;
 
 /** The selected Person and the People they share a line with, by id. Null when nobody is selected. */
@@ -42,12 +33,8 @@ type Highlight = { selectedId: string; ids: Set<string> } | null;
 /** Space between a cluster's outermost nodes and its outline. */
 const OUTLINE_PADDING = 10;
 
-/** Clusters are numbered largest first, so a cluster keeps its colour for as long as the data does. */
-function clusterColor(cluster: number): string {
-  return CLUSTER_COLORS[(cluster - 1) % CLUSTER_COLORS.length];
-}
 /** A Person without an account shows on the canvas by default only when this many users know them. */
-const SHARED_BETWEEN_USERS = 2;
+const MIN_USERS_KNOWING_TO_SHOW = 2;
 
 const WINDOW_LABELS: Record<PlayingGraphWindow, string> = {
   all: "All time",
@@ -71,12 +58,11 @@ function escapeHtml(text: string): string {
 
 /** force-graph renders this as HTML, and names are user-supplied. */
 function nodeTooltip(node: PersonNode): string {
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return [
     `<strong>${escapeHtml(node.label)}</strong>`,
     node.userId === null ? "No account" : "User",
-    `${plural(node.sessionsAttended, "session")} attended`,
-    `sat with ${node.peopleSatWith === 1 ? "1 person" : `${node.peopleSatWith} people`}`,
+    `${countOf(node.sessionsAttended, "session")} attended`,
+    `sat with ${countOf(node.peopleSatWith, "person", "people")}`,
   ].join(" · ");
 }
 
@@ -204,16 +190,28 @@ function linkColor(link: SharedSessionsLink, highlight: Highlight): string {
   return `rgba(212,212,216,${lit ? opacity : opacity * DIMMED_ALPHA})`;
 }
 
+/**
+ * What the canvas draws. With "show everyone" off, a Person without an account shows only when
+ * enough users know them and at least one of their lines is still drawn; users always show.
+ */
 function toCanvasData(payload: PlayingGraphPayload, showEveryone: boolean): CanvasData {
-  const nodes: PersonNode[] = payload.people
-    .filter((p) => showEveryone || p.userId !== null || p.knownToUserCount >= SHARED_BETWEEN_USERS)
-    .map((p) => ({ ...p }));
-  const visible = new Set(nodes.map((n) => n.id));
+  const candidates = payload.people.filter(
+    (p) => showEveryone || p.userId !== null || p.knownToUserCount >= MIN_USERS_KNOWING_TO_SHOW,
+  );
+  const candidateIds = new Set(candidates.map((p) => p.id));
   const links: SharedSessionsLink[] = payload.edges
-    .filter((e) => visible.has(e.source) && visible.has(e.target))
+    .filter((e) => candidateIds.has(e.source) && candidateIds.has(e.target))
     .map((e) => ({ source: e.source, target: e.target, sharedSessions: e.sharedSessions }));
+  // Dropping a Person with no line left cannot take a line away from anyone else, so one pass is enough.
+  const linked = new Set(links.flatMap((link) => [endId(link.source), endId(link.target)]));
+  const nodes: PersonNode[] = candidates
+    .filter((p) => showEveryone || p.userId !== null || linked.has(p.id))
+    .map((p) => ({ ...p }));
   return { nodes, links };
 }
+
+/** Whether the fetch for `query` gave a payload or failed. Any other query is still loading. */
+type FetchOutcome = { query: string; status: "loaded" | "failed" };
 
 export default function PlayingGraph() {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -224,15 +222,13 @@ export default function PlayingGraph() {
   const [showEveryone, setShowEveryone] = useState(false);
   const [timeWindow, setTimeWindow] = useState<PlayingGraphWindow>(DEFAULT_PLAYING_GRAPH_WINDOW);
   const [payload, setPayload] = useState<PlayingGraphPayload | null>(null);
-  /** The query `payload` answers, so a change of minimum or window shows as loading. */
-  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
-  /** The query whose fetch failed, so a new minimum or window clears the error by itself. */
-  const [failedQuery, setFailedQuery] = useState<string | null>(null);
+  /** How the latest fetch to finish ended. A new minimum or window makes it stale, which shows as loading. */
+  const [outcome, setOutcome] = useState<FetchOutcome | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const query = `minSharedSessions=${minSharedSessions}&window=${timeWindow}`;
-  const failed = failedQuery === query;
-  const loading = !failed && loadedQuery !== query;
+  const loading = outcome?.query !== query;
+  const failed = !loading && outcome?.status === "failed";
 
   const canvasData = useMemo(
     () => (payload ? toCanvasData(payload, showEveryone) : null),
@@ -246,16 +242,17 @@ export default function PlayingGraph() {
   );
 
   const highlight = useMemo<Highlight>(() => {
-    if (!payload || !canvasData || !selected) return null;
-    const visible = new Set(canvasData.nodes.map((node) => node.id));
+    if (!canvasData || !selected) return null;
     const ids = new Set([selected.id]);
-    for (const edge of payload.edges) {
-      if (!visible.has(edge.source) || !visible.has(edge.target)) continue;
-      if (edge.source === selected.id) ids.add(edge.target);
-      if (edge.target === selected.id) ids.add(edge.source);
+    for (const link of canvasData.links) {
+      const source = endId(link.source);
+      const target = endId(link.target);
+      if (source === undefined || target === undefined) continue;
+      if (source === selected.id) ids.add(target);
+      if (target === selected.id) ids.add(source);
     }
     return { selectedId: selected.id, ids };
-  }, [payload, canvasData, selected]);
+  }, [canvasData, selected]);
 
   const setContainerRef = useCallback((node: HTMLDivElement | null) => setContainer(node), []);
 
@@ -269,10 +266,10 @@ export default function PlayingGraph() {
       .then((next) => {
         if (cancelled) return;
         setPayload(next);
-        setLoadedQuery(query);
+        setOutcome({ query, status: "loaded" });
       })
       .catch(() => {
-        if (!cancelled) setFailedQuery(query);
+        if (!cancelled) setOutcome({ query, status: "failed" });
       });
     return () => {
       cancelled = true;
@@ -377,7 +374,7 @@ export default function PlayingGraph() {
           <select
             value={timeWindow}
             onChange={(e) => {
-              const next = PLAYING_GRAPH_WINDOWS.find((option) => option === e.target.value);
+              const next = parsePlayingGraphWindow(e.target.value);
               if (next) setTimeWindow(next);
             }}
             className="rounded px-2 py-1 bg-zinc-900 border border-zinc-600 text-zinc-100 text-base sm:text-sm"
@@ -398,7 +395,7 @@ export default function PlayingGraph() {
           />
           Show everyone
           {!showEveryone && hiddenCount > 0 && (
-            <span className="text-zinc-500">({hiddenCount} known to one user hidden)</span>
+            <span className="text-zinc-500">({hiddenCount} with no account hidden)</span>
           )}
         </label>
       </div>
@@ -409,83 +406,7 @@ export default function PlayingGraph() {
           className="w-full h-150 rounded-lg overflow-hidden bg-zinc-900 border border-zinc-800"
         />
         {selected && (
-          <aside
-            aria-label={`Details for ${selected.label}`}
-            className="absolute top-2 right-2 bottom-2 w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950/95 p-4 text-sm text-zinc-300"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-base font-semibold text-zinc-100 break-words">{selected.label}</h3>
-                <p className="text-xs text-zinc-500">
-                  {selected.userId === null ? "No account" : "Has an account"}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedId(null)}
-                aria-label="Close details"
-                className="-mt-1 -mr-1 rounded px-2 py-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p
-              className="mt-3 flex items-center gap-2 font-medium"
-              style={{ color: clusterColor(selected.cluster) }}
-            >
-              <span
-                className="inline-block w-3 h-3 rounded-full"
-                style={{ backgroundColor: clusterColor(selected.cluster) }}
-              />
-              Playing cluster {selected.cluster}
-            </p>
-
-            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-              <dt className="text-zinc-400">Sessions attended</dt>
-              <dd className="text-right tabular-nums text-zinc-100">{selected.sessionsAttended}</dd>
-              <dt className="text-zinc-400">People sat with</dt>
-              <dd className="text-right tabular-nums text-zinc-100">{selected.peopleSatWith}</dd>
-              {selected.playerCount !== null && (
-                <>
-                  <dt className="text-zinc-500">Players on their list</dt>
-                  <dd className="text-right tabular-nums text-zinc-400">{selected.playerCount}</dd>
-                </>
-              )}
-            </dl>
-
-            <h4 className="mt-4 text-xs font-medium text-zinc-500">Held as a player by</h4>
-            {selected.heldBy.length > 0 ? (
-              <ul className="mt-1 space-y-0.5">
-                {selected.heldBy.map((holder, i) => (
-                  <li key={i} className="flex justify-between gap-3">
-                    <span className="text-zinc-100">{holder.username}</span>
-                    <span className="text-zinc-400 text-right break-words min-w-0">
-                      as “{holder.playerName}”
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-zinc-500">No user holds a player for them.</p>
-            )}
-
-            <h4 className="mt-4 text-xs font-medium text-zinc-500">Plays most with</h4>
-            {selected.topCoAttendees.length > 0 ? (
-              <ol className="mt-1 space-y-0.5">
-                {selected.topCoAttendees.map((other) => (
-                  <li key={other.personId} className="flex justify-between gap-3">
-                    <span className="text-zinc-100 break-words min-w-0">{other.label}</span>
-                    <span className="tabular-nums text-zinc-400 whitespace-nowrap">
-                      {other.sharedSessions} {other.sharedSessions === 1 ? "session" : "sessions"}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="mt-1 text-zinc-500">Nobody yet.</p>
-            )}
-          </aside>
+          <PlayingGraphPersonPanel person={selected} onClose={() => setSelectedId(null)} />
         )}
         {(loading || failed || empty) && (
           <div
@@ -531,57 +452,11 @@ export default function PlayingGraph() {
       </ul>
 
       {payload && payload.clusters.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-sm text-left text-zinc-300">
-            <caption className="text-left text-xs text-zinc-500 mb-1">
-              Playing clusters, largest first. Select one to focus the graph on it.
-            </caption>
-            <thead className="text-xs text-zinc-500 border-b border-zinc-800">
-              <tr>
-                <th scope="col" className="py-1.5 pr-4 font-medium">Cluster</th>
-                <th scope="col" className="py-1.5 pr-4 font-medium">Users</th>
-                <th scope="col" className="py-1.5 pr-4 font-medium text-right">People</th>
-                <th scope="col" className="py-1.5 font-medium text-right">Sessions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payload.clusters.map((cluster) => {
-                const onCanvas = visibleClusters.has(cluster.number);
-                return (
-                  <tr
-                    key={cluster.number}
-                    onClick={() => focusCluster(cluster)}
-                    className={`border-b border-zinc-800/60 ${
-                      onCanvas ? "cursor-pointer hover:bg-zinc-800/50" : "text-zinc-500"
-                    }`}
-                  >
-                    <th scope="row" className="py-1.5 pr-4 font-normal whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={!onCanvas}
-                        title={onCanvas ? undefined : "Hidden until “Show everyone” is on"}
-                        className="flex items-center gap-2 enabled:cursor-pointer"
-                      >
-                        <span
-                          className="inline-block w-3 h-3 rounded-full"
-                          style={{ backgroundColor: clusterColor(cluster.number) }}
-                        />
-                        Cluster {cluster.number}
-                      </button>
-                    </th>
-                    <td className="py-1.5 pr-4">
-                      {cluster.users.length > 0
-                        ? cluster.users.map((u) => u.username).join(", ")
-                        : "No users"}
-                    </td>
-                    <td className="py-1.5 pr-4 text-right tabular-nums">{cluster.peopleCount}</td>
-                    <td className="py-1.5 text-right tabular-nums">{cluster.sessionCount}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <PlayingGraphClustersTable
+          clusters={payload.clusters}
+          visibleClusters={visibleClusters}
+          onFocus={focusCluster}
+        />
       )}
 
       {payload && payload.inactiveUsers.length > 0 && (

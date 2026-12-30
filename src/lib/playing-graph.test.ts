@@ -5,6 +5,7 @@ import type {
   PlayingGraphPayload,
   PlayingGraphRows,
   PlayerLinkRow,
+  PlayerLinkStatus,
 } from '@/lib/playing-graph';
 
 const makeUser = (id: number, username: string) => ({ id, username });
@@ -17,7 +18,7 @@ const makeLink = (
   ownerPlayerId: number,
   linkedUserId: number,
   linkedPlayerId: number | null,
-  status = 'ACCEPTED',
+  status: PlayerLinkStatus = 'ACCEPTED',
 ): PlayerLinkRow => ({ ownerUserId, ownerPlayerId, linkedUserId, linkedPlayerId, status });
 
 const makeEquivalence = (fromPlayerId: number, toPlayerId: number) => ({ fromPlayerId, toPlayerId });
@@ -543,7 +544,10 @@ describe('resolving Players to People', () => {
     });
 
     expect(payload.identityConflicts).toEqual([
-      expect.objectContaining({ userIds: [2, 4], playerIds: [10, 30] }),
+      expect.objectContaining({
+        accounts: [expect.objectContaining({ userId: 2 }), expect.objectContaining({ userId: 4 })],
+        players: [expect.objectContaining({ playerId: 10 }), expect.objectContaining({ playerId: 30 })],
+      }),
     ]);
     expect(edgeList(payload)).toEqual(['user-1~user-2:1', 'user-3~user-4:1']);
   });
@@ -788,14 +792,14 @@ describe('time window', () => {
     expect(payload.people.map((p) => p.id)).toEqual(['user-1', 'player-10']);
   });
 
-  it('counts every Session when the earliest date is null', () => {
+  it('counts every Session when no earliest date is given', () => {
     const payload = build(
       {
         users: [ANNA],
         players: [makePlayer(10, 1, 'Dave')],
         sessions: [sessionOn(100, 1, [10], '2019-01-01'), sessionOn(101, 1, [10], '2025-03-01')],
       },
-      { minSharedSessions: 1, earliestDate: null },
+      { minSharedSessions: 1 },
     );
 
     expect(edgeList(payload)).toEqual(['user-1~player-10:2']);
@@ -833,8 +837,8 @@ describe('possible same person', () => {
     expect(payload.possibleSamePerson).toEqual([
       {
         players: [
-          { playerId: 10, name: 'Dave', ownerUserId: 1, ownerUsername: 'anna' },
-          { playerId: 20, name: '  dAVE ', ownerUserId: 2, ownerUsername: 'ben' },
+          { playerId: 10, name: 'Dave', holderUserId: 1, holderUsername: 'anna' },
+          { playerId: 20, name: '  dAVE ', holderUserId: 2, holderUsername: 'ben' },
         ],
       },
     ]);
@@ -918,15 +922,13 @@ describe('identity conflicts', () => {
 
     expect(payload.identityConflicts).toEqual([
       {
-        userIds: [2, 4],
-        playerIds: [10, 30],
         accounts: [
           { userId: 2, username: 'ben' },
           { userId: 4, username: 'dan' },
         ],
         players: [
-          { playerId: 10, name: 'Benny', ownerUserId: 1, ownerUsername: 'anna' },
-          { playerId: 30, name: 'Danny', ownerUserId: 3, ownerUsername: 'cara' },
+          { playerId: 10, name: 'Benny', holderUserId: 1, holderUsername: 'anna' },
+          { playerId: 30, name: 'Danny', holderUserId: 3, holderUsername: 'cara' },
         ],
       },
     ]);

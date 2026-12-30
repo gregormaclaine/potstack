@@ -27,10 +27,10 @@ export default function PlayingGraphDataQuality({
             {possibleSamePerson.map(({ players: [first, second] }) => (
               <tr key={`${first.playerId}-${second.playerId}`}>
                 <td className="py-2.5">
-                  <PlayerWithOwner player={first} />
+                  <PlayerWithHolder player={first} />
                 </td>
                 <td className="py-2.5">
-                  <PlayerWithOwner player={second} />
+                  <PlayerWithHolder player={second} />
                 </td>
               </tr>
             ))}
@@ -53,7 +53,7 @@ export default function PlayingGraphDataQuality({
           </thead>
           <tbody className="divide-y divide-zinc-800">
             {identityConflicts.map((conflict) => (
-              <tr key={conflict.userIds.join("-")} className="align-top">
+              <tr key={conflict.accounts.map((account) => account.userId).join("-")} className="align-top">
                 <td className="py-2.5 text-emerald-400">
                   {conflict.accounts.map((account) => `@${account.username}`).join(" and ")}
                 </td>
@@ -61,7 +61,7 @@ export default function PlayingGraphDataQuality({
                   <ul className="space-y-1">
                     {conflict.players.map((player) => (
                       <li key={player.playerId}>
-                        <PlayerWithOwner player={player} />
+                        <PlayerWithHolder player={player} />
                       </li>
                     ))}
                   </ul>
@@ -75,11 +75,11 @@ export default function PlayingGraphDataQuality({
   );
 }
 
-function PlayerWithOwner({ player }: { player: PlayingGraphPlayerRef }) {
+function PlayerWithHolder({ player }: { player: PlayingGraphPlayerRef }) {
   return (
     <>
       <span className="font-medium text-zinc-200">{player.name}</span>
-      <span className="ml-1 text-xs text-zinc-500">({player.ownerUsername})</span>
+      <span className="ml-1 text-xs text-zinc-500">({player.holderUsername})</span>
     </>
   );
 }

@@ -5,16 +5,18 @@ import {
   buildPlayingGraph,
   DEFAULT_MIN_SHARED_SESSIONS,
   DEFAULT_PLAYING_GRAPH_WINDOW,
-  PLAYING_GRAPH_WINDOWS,
+  parsePlayingGraphWindow,
 } from "@/lib/playing-graph";
-import type { PlayingGraphWindow } from "@/lib/playing-graph";
+import type { PlayerLinkStatus, PlayingGraphWindow } from "@/lib/playing-graph";
+
+const ACCEPTED: PlayerLinkStatus = "ACCEPTED";
 
 /**
  * The start of the window, at midnight UTC so a Session dated on the boundary day counts.
  * The module takes the date and never reads the clock itself.
  */
-function earliestDateFor(window: PlayingGraphWindow, now: Date): Date | null {
-  if (window === "all") return null;
+function earliestDateFor(window: PlayingGraphWindow, now: Date): Date | undefined {
+  if (window === "all") return undefined;
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   if (window === "12m") start.setUTCMonth(start.getUTCMonth() - 12);
   else start.setUTCDate(start.getUTCDate() - 90);
@@ -35,18 +37,16 @@ export async function GET(request: NextRequest) {
   const minSharedSessions =
     Number.isInteger(requestedMin) && requestedMin >= 1 ? requestedMin : DEFAULT_MIN_SHARED_SESSIONS;
 
-  const requestedWindow = request.nextUrl.searchParams.get("window");
   const window =
-    PLAYING_GRAPH_WINDOWS.find((option) => option === requestedWindow) ?? DEFAULT_PLAYING_GRAPH_WINDOW;
+    parsePlayingGraphWindow(request.nextUrl.searchParams.get("window")) ?? DEFAULT_PLAYING_GRAPH_WINDOW;
   const earliestDate = earliestDateFor(window, new Date());
 
   const [users, players, playerLinks, playerEquivalences, sessions] = await Promise.all([
     prisma.user.findMany({ select: { id: true, username: true } }),
     prisma.player.findMany({ select: { id: true, name: true, userId: true } }),
     prisma.playerLink.findMany({
-      where: { status: "ACCEPTED" },
+      where: { status: ACCEPTED },
       select: {
-        status: true,
         ownerUserId: true,
         ownerPlayerId: true,
         linkedUserId: true,
@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
     }),
     prisma.playerEquivalence.findMany({ select: { fromPlayerId: true, toPlayerId: true } }),
     prisma.session.findMany({
+      where: earliestDate ? { date: { gte: earliestDate } } : undefined,
       select: { id: true, userId: true, date: true, players: { select: { playerId: true } } },
     }),
   ]);
@@ -64,7 +65,8 @@ export async function GET(request: NextRequest) {
       {
         users,
         players,
-        playerLinks,
+        // Only accepted links are loaded, and the status column is a plain string.
+        playerLinks: playerLinks.map((link) => ({ ...link, status: ACCEPTED })),
         playerEquivalences,
         sessions: sessions.map((s) => ({
           id: s.id,

@@ -13,13 +13,15 @@ export type UserRow = { id: number; username: string };
 
 export type PlayerRow = { id: number; name: string; userId: number };
 
+export type PlayerLinkStatus = "PENDING" | "ACCEPTED" | "REJECTED";
+
 /**
  * `ownerPlayerId` belongs to `ownerUserId` and stands for `linkedUserId`;
  * `linkedPlayerId` belongs to `linkedUserId` and stands for `ownerUserId`.
  * Only rows whose status is ACCEPTED resolve anything.
  */
 export type PlayerLinkRow = {
-  status: string;
+  status: PlayerLinkStatus;
   ownerUserId: number;
   ownerPlayerId: number;
   linkedUserId: number;
@@ -44,10 +46,13 @@ export type PlayingGraphOptions = {
   minSharedSessions?: number;
   /**
    * The start of the time window. Sessions dated before it are ignored everywhere; one dated
-   * exactly on it counts. Omitted or null means all time. The caller works it out from the clock.
+   * exactly on it counts. Omitted means all time. The caller works it out from the clock.
    */
-  earliestDate?: Date | null;
+  earliestDate?: Date;
 };
+
+/** A user account, as the payload names one. */
+export type PlayingGraphAccountRef = { userId: number; username: string };
 
 export type PlayingGraphPerson = {
   /** `user-<userId>` for a Person with an account, otherwise `player-<their lowest Player id>`. */
@@ -81,22 +86,19 @@ export type PlayingGraphPerson = {
 export type CoAttendee = { personId: string; label: string; sharedSessions: number };
 
 /** A user who holds a Player for a Person, and the name they gave that Player. */
-export type PersonHolder = { userId: number; username: string; playerName: string };
+export type PersonHolder = PlayingGraphAccountRef & { playerName: string };
 
-/** A group of People who play together, found on the pruned graph. */
+/** A set of People who Attend Sessions together more than with anyone else, found on the pruned graph. */
 export type PlayingCluster = {
   /** 1 for the largest cluster, counting up. The same rows always give the same numbering. */
   number: number;
   /** Its members with an account, lowest user id first. */
-  users: { userId: number; username: string }[];
+  users: PlayingGraphAccountRef[];
   /** Its members, with or without an account. */
   peopleCount: number;
   /** Sessions in which at least two of its members were present. */
   sessionCount: number;
 };
-
-/** A user with no Players and no accepted Player Links. Never a node. */
-export type InactiveUser = { userId: number; username: string };
 
 export type PlayingGraphEdge = {
   source: string;
@@ -105,32 +107,27 @@ export type PlayingGraphEdge = {
   sharedSessions: number;
 };
 
-
-/** A Player as the data-quality lists show it: its name and the user whose list it is in. */
+/** A Player as the data-quality lists show it: its name and the user who holds it. */
 export type PlayingGraphPlayerRef = {
   playerId: number;
   name: string;
-  ownerUserId: number;
-  ownerUsername: string;
+  holderUserId: number;
+  holderUsername: string;
 };
 
 /**
  * A join that would have put two accounts in one Person. It was not applied, so both users
- * remain separate People. `playerIds` are the Players whose joins were refused.
+ * remain separate People.
  */
 export type IdentityConflict = {
-  userIds: [number, number];
-  playerIds: number[];
-  /** The two accounts of `userIds`, with their usernames. */
+  /** The two accounts, lower user id first. */
   accounts: [PlayingGraphAccountRef, PlayingGraphAccountRef];
-  /** The Players of `playerIds`, each with its name and owner. */
+  /** Every Player that stood for either account when the join was refused, by Player id. */
   players: PlayingGraphPlayerRef[];
 };
 
-export type PlayingGraphAccountRef = { userId: number; username: string };
-
 /**
- * Two Players that may stand for one Person but are not confirmed to: owned by different users
+ * Two Players that may stand for one Person but are not confirmed to: held by different users
  * who share at least one Session in the window, named alike after trimming and case-folding, and
  * resolved to different People. Reported only, never merged. Lower Player id first.
  */
@@ -145,7 +142,8 @@ export type PlayingGraphPayload = {
   edges: PlayingGraphEdge[];
   /** Largest first. Every Person in `people` belongs to exactly one. */
   clusters: PlayingCluster[];
-  inactiveUsers: InactiveUser[];
+  /** Users with no Players and no accepted Player Links. Never nodes. */
+  inactiveUsers: PlayingGraphAccountRef[];
   identityConflicts: IdentityConflict[];
   /** Ordered by name, then by Player ids. Ignores the minimum shared Sessions. */
   possibleSamePerson: PossibleSamePerson[];
@@ -160,19 +158,39 @@ export const PLAYING_GRAPH_WINDOWS = ["all", "12m", "90d"] as const;
 export type PlayingGraphWindow = (typeof PLAYING_GRAPH_WINDOWS)[number];
 export const DEFAULT_PLAYING_GRAPH_WINDOW: PlayingGraphWindow = "all";
 
-const ACCEPTED = "ACCEPTED";
+/** The window a query string or form control names, or undefined if it names none. */
+export function parsePlayingGraphWindow(value: string | null): PlayingGraphWindow | undefined {
+  return PLAYING_GRAPH_WINDOWS.find((option) => option === value);
+}
+
+const ACCEPTED: PlayerLinkStatus = "ACCEPTED";
 const TOP_CO_ATTENDEES = 5;
 
-type Person = Omit<PlayingGraphPerson, "cluster"> & { order: number };
+/** What resolving alone says about a Person. Their attendance figures and cluster come later. */
+type Person = Pick<
+  PlayingGraphPerson,
+  "id" | "userId" | "label" | "knownToUserCount" | "heldBy" | "playerCount"
+> & {
+  /** Position in the stable order: users by id, then People without an account by lowest Player id. */
+  order: number;
+};
 
-type SharedPair = { a: Person; b: Person; sharedSessions: number };
+/** Two People who share at least one Session, `first` before `second` in the stable order. */
+type SharedPair = { first: Person; second: Person; sharedSessions: number };
+
+type AttendanceFigures = Pick<PlayingGraphPerson, "sessionsAttended" | "peopleSatWith" | "topCoAttendees">;
+
+const NO_ATTENDANCE: AttendanceFigures = { sessionsAttended: 0, peopleSatWith: 0, topCoAttendees: [] };
 
 type Resolution = {
   /** Every Person, users first, in a stable order. */
   people: Person[];
   personOfUser: Map<number, Person>;
   personOfPlayer: Map<number, Person>;
-  inactiveUsers: InactiveUser[];
+  /** The Player rows, lowest id first. */
+  players: PlayerRow[];
+  usernameOf: Map<number, string>;
+  inactiveUsers: PlayingGraphAccountRef[];
   identityConflicts: IdentityConflict[];
 };
 
@@ -180,7 +198,9 @@ type Attendance = {
   /** Shared Session counts for every pair of People who share at least one. */
   pairs: SharedPair[];
   /** The attendees of each distinct Session. */
-  tables: Person[][];
+  attendeesBySession: Person[][];
+  /** Counted before any pruning. A Person who Attended nothing has no entry. */
+  figuresOf: Map<Person, AttendanceFigures>;
 };
 
 type Clustering = {
@@ -200,34 +220,42 @@ export function buildPlayingGraph(
     earliest === undefined
       ? rows.sessions
       : rows.sessions.filter((session) => session.date.getTime() >= earliest);
-  const { pairs, tables } = countAttendance(sessions, resolution);
+  const { pairs, attendeesBySession, figuresOf } = countAttendance(sessions, resolution);
 
   // Prune light edges first, then drop the People that leaves with no edge.
-  const kept = pairs.filter((pair) => pair.sharedSessions >= minSharedSessions);
-  const connected = new Set<Person>(kept.flatMap((pair) => [pair.a, pair.b]));
+  const edgePairs = pairs.filter((pair) => pair.sharedSessions >= minSharedSessions);
+  const connected = new Set<Person>(edgePairs.flatMap((pair) => [pair.first, pair.second]));
   const people = resolution.people.filter((person) => connected.has(person));
 
-  const { clusters, clusterOf } = findClusters(people, kept, tables);
+  const { clusters, clusterOf } = findClusters(people, edgePairs, attendeesBySession);
 
   return {
-    people: people.map((person) => toPayloadPerson(person, clusterOf.get(person) ?? 0)),
-    edges: kept.map((pair) => ({
-      source: pair.a.id,
-      target: pair.b.id,
+    people: people.map((person) => ({
+      id: person.id,
+      userId: person.userId,
+      label: person.label,
+      ...(figuresOf.get(person) ?? NO_ATTENDANCE),
+      knownToUserCount: person.knownToUserCount,
+      cluster: clusterOf.get(person) ?? 0,
+      heldBy: person.heldBy,
+      playerCount: person.playerCount,
+    })),
+    edges: edgePairs.map((pair) => ({
+      source: pair.first.id,
+      target: pair.second.id,
       sharedSessions: pair.sharedSessions,
     })),
     clusters,
     inactiveUsers: resolution.inactiveUsers,
     identityConflicts: resolution.identityConflicts,
-    possibleSamePerson: findPossibleSamePerson(rows, resolution, pairs),
+    possibleSamePerson: findPossibleSamePerson(resolution, pairs),
     minSharedSessions,
   };
 }
 
-function toPayloadPerson(person: Person, cluster: number): PlayingGraphPerson {
-  const { order, ...rest } = person;
-  void order;
-  return { ...rest, cluster };
+/** One key per pair of People, whichever way round they are given. */
+function pairKey(a: Person, b: Person): string {
+  return a.order < b.order ? `${a.order}|${b.order}` : `${b.order}|${a.order}`;
 }
 
 const LOUVAIN_SEED = 0x706f6b72;
@@ -248,10 +276,16 @@ function seededRandom(seed: number): () => number {
  * Louvain community detection on the pruned, weighted graph. `people` and `pairs` arrive in
  * their stable order and the generator is seeded, so the same rows always give the same clusters.
  */
-function findClusters(people: Person[], pairs: SharedPair[], tables: Person[][]): Clustering {
+function findClusters(
+  people: Person[],
+  pairs: SharedPair[],
+  attendeesBySession: Person[][],
+): Clustering {
   const graph = new UndirectedGraph<Record<string, never>, { weight: number }>();
   for (const person of people) graph.addNode(person.id);
-  for (const pair of pairs) graph.addEdge(pair.a.id, pair.b.id, { weight: pair.sharedSessions });
+  for (const pair of pairs) {
+    graph.addEdge(pair.first.id, pair.second.id, { weight: pair.sharedSessions });
+  }
 
   const communityOf = louvain(graph, { getEdgeWeight: "weight", rng: seededRandom(LOUVAIN_SEED) });
 
@@ -265,7 +299,7 @@ function findClusters(people: Person[], pairs: SharedPair[], tables: Person[][])
   const clusterOf = new Map<Person, number>();
   // Largest first; equal sizes fall back to the earliest member, so numbering never depends on Louvain's labels.
   const ordered = [...membersOf.values()].sort(
-    (x, y) => y.length - x.length || x[0].order - y[0].order,
+    (a, b) => b.length - a.length || a[0].order - b[0].order,
   );
   for (const members of ordered) {
     const number = clusters.length + 1;
@@ -280,28 +314,45 @@ function findClusters(people: Person[], pairs: SharedPair[], tables: Person[][])
     for (const member of members) clusterOf.set(member, number);
   }
 
-  for (const table of tables) {
-    const seated = new Map<number, number>();
-    for (const person of table) {
+  for (const attendees of attendeesBySession) {
+    const membersPresent = new Map<number, number>();
+    for (const person of attendees) {
       const number = clusterOf.get(person);
-      if (number !== undefined) seated.set(number, (seated.get(number) ?? 0) + 1);
+      if (number !== undefined) membersPresent.set(number, (membersPresent.get(number) ?? 0) + 1);
     }
-    for (const [number, count] of seated) {
+    for (const [number, count] of membersPresent) {
       if (count >= 2) clusters[number - 1].sessionCount += 1;
     }
   }
   return { clusters, clusterOf };
 }
 
+/** A join that was refused because it would have put two accounts in one set. */
+type RefusedJoin = {
+  /** Lower user id first. */
+  userIds: [number, number];
+  /** Every Player in either set at the time, lowest id first. */
+  playerIds: number[];
+};
+
+type PersonSets = {
+  /** The same value for a user and every Player that stands for them, and for Players that stand for one Person. */
+  setOfUser: (userId: number) => string;
+  setOfPlayer: (playerId: number) => string;
+  refusedJoins: RefusedJoin[];
+};
+
 /**
  * Union-find over users and Players. Accepted Player Links are applied before Player
  * Equivalences, each in a sorted order, so the same rows always resolve the same way
- * whatever order they arrive in.
+ * whatever order they arrive in. `users` and `players` arrive lowest id first.
  */
-function resolvePeople(rows: PlayingGraphRows): Resolution {
-  const users = [...rows.users].sort((a, b) => a.id - b.id);
-  const players = [...rows.players].sort((a, b) => a.id - b.id);
-
+function joinIntoSets(
+  users: UserRow[],
+  players: PlayerRow[],
+  acceptedLinks: PlayerLinkRow[],
+  playerEquivalences: PlayerEquivalenceRow[],
+): PersonSets {
   const userKey = (id: number) => `u${id}`;
   const playerKey = (id: number) => `p${id}`;
 
@@ -323,7 +374,7 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     return root;
   };
 
-  const conflicts = new Map<string, { userIds: [number, number]; playerIds: Set<number> }>();
+  const refused = new Map<string, { userIds: [number, number]; playerIds: Set<number> }>();
 
   const join = (a: string, b: string) => {
     if (!parent.has(a) || !parent.has(b)) return;
@@ -335,13 +386,13 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     if (userA !== undefined && userB !== undefined) {
       const userIds: [number, number] = userA < userB ? [userA, userB] : [userB, userA];
       const key = userIds.join("|");
-      const conflict = conflicts.get(key) ?? { userIds, playerIds: new Set<number>() };
+      const entry = refused.get(key) ?? { userIds, playerIds: new Set<number>() };
       // Every Player in either set, not only the two on this join: the rest are what tie the sets to their accounts.
       for (const player of players) {
         const root = find(playerKey(player.id));
-        if (root === rootA || root === rootB) conflict.playerIds.add(player.id);
+        if (root === rootA || root === rootB) entry.playerIds.add(player.id);
       }
-      conflicts.set(key, conflict);
+      refused.set(key, entry);
       return;
     }
     // Keep the root that holds the account, if either does.
@@ -349,70 +400,76 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     else parent.set(rootB, rootA);
   };
 
-  const linkedUserIds = new Set<number>();
-  const links = rows.playerLinks
-    .filter((link) => link.status === ACCEPTED)
-    .sort((a, b) => a.ownerPlayerId - b.ownerPlayerId);
-  for (const link of links) {
-    linkedUserIds.add(link.ownerUserId).add(link.linkedUserId);
+  for (const link of [...acceptedLinks].sort((a, b) => a.ownerPlayerId - b.ownerPlayerId)) {
     join(playerKey(link.ownerPlayerId), userKey(link.linkedUserId));
     if (link.linkedPlayerId !== null) {
       join(playerKey(link.linkedPlayerId), userKey(link.ownerUserId));
     }
   }
 
-  const equivalences = rows.playerEquivalences
+  const equivalences = playerEquivalences
     .map((e): [number, number] =>
       e.fromPlayerId < e.toPlayerId ? [e.fromPlayerId, e.toPlayerId] : [e.toPlayerId, e.fromPlayerId],
     )
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   for (const [low, high] of equivalences) join(playerKey(low), playerKey(high));
 
+  return {
+    setOfUser: (userId) => find(userKey(userId)),
+    setOfPlayer: (playerId) => find(playerKey(playerId)),
+    refusedJoins: [...refused.values()]
+      .map((entry) => ({
+        userIds: entry.userIds,
+        playerIds: [...entry.playerIds].sort((a, b) => a - b),
+      }))
+      .sort((a, b) => a.userIds[0] - b.userIds[0] || a.userIds[1] - b.userIds[1]),
+  };
+}
+
+function newPerson(
+  identity: Pick<Person, "id" | "userId" | "label" | "playerCount">,
+  order: number,
+): Person {
+  return { ...identity, knownToUserCount: 0, heldBy: [], order };
+}
+
+/** Every Player resolved to the Person it stands for, with what the lists of Players say about each Person. */
+function resolvePeople(rows: PlayingGraphRows): Resolution {
+  const users = [...rows.users].sort((a, b) => a.id - b.id);
+  const players = [...rows.players].sort((a, b) => a.id - b.id);
+  const acceptedLinks = rows.playerLinks.filter((link) => link.status === ACCEPTED);
+  const usernameOf = new Map(users.map((user) => [user.id, user.username]));
+
+  const sets = joinIntoSets(users, players, acceptedLinks, rows.playerEquivalences);
+
   const people: Person[] = [];
   const personOfUser = new Map<number, Person>();
-  const personOfRoot = new Map<string, Person>();
+  const personOfSet = new Map<string, Person>();
   for (const user of users) {
-    const person: Person = {
-      id: `user-${user.id}`,
-      userId: user.id,
-      label: user.username,
-      sessionsAttended: 0,
-      peopleSatWith: 0,
-      knownToUserCount: 0,
-      heldBy: [],
-      playerCount: 0,
-      topCoAttendees: [],
-      order: people.length,
-    };
+    const person = newPerson(
+      { id: `user-${user.id}`, userId: user.id, label: user.username, playerCount: 0 },
+      people.length,
+    );
     people.push(person);
     personOfUser.set(user.id, person);
-    personOfRoot.set(find(userKey(user.id)), person);
+    personOfSet.set(sets.setOfUser(user.id), person);
   }
 
   const personOfPlayer = new Map<number, Person>();
   const namesOf = new Map<Person, string[]>();
   const holdersOf = new Map<Person, Set<number>>();
   const usersWithPlayers = new Set<number>();
-  const usernameOf = new Map(users.map((user) => [user.id, user.username]));
   // Players arrive lowest id first, so a Person without an account is named after their lowest Player.
   for (const player of players) {
-    const root = find(playerKey(player.id));
-    let person = personOfRoot.get(root);
+    const set = sets.setOfPlayer(player.id);
+    let person = personOfSet.get(set);
     if (!person) {
-      person = {
-        id: `player-${player.id}`,
-        userId: null,
-        label: player.name,
-        sessionsAttended: 0,
-        peopleSatWith: 0,
-        knownToUserCount: 0,
-        heldBy: [],
-        playerCount: null,
-        topCoAttendees: [],
-        order: people.length,
-      };
+      person = newPerson(
+        { id: `player-${player.id}`, userId: null, label: player.name, playerCount: null },
+        people.length,
+      );
       people.push(person);
-      personOfRoot.set(root, person);
+      personOfSet.set(set, person);
     }
     personOfPlayer.set(player.id, person);
     namesOf.set(person, [...(namesOf.get(person) ?? []), player.name]);
@@ -429,39 +486,43 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
   for (const [person, holders] of holdersOf) person.knownToUserCount = holders.size;
   // Players arrived by id and the sort is stable, so one holder's Players stay in id order.
   for (const person of people) person.heldBy.sort((a, b) => a.userId - b.userId);
-
-  const inactiveUsers = users
-    .filter((user) => !usersWithPlayers.has(user.id) && !linkedUserIds.has(user.id))
-    .map((user) => ({ userId: user.id, username: user.username }));
-
   for (const [person, names] of namesOf) {
     if (person.userId === null) person.label = mostFrequentName(names);
   }
 
+  const linkedUserIds = new Set(acceptedLinks.flatMap((link) => [link.ownerUserId, link.linkedUserId]));
+  const inactiveUsers = users
+    .filter((user) => !usersWithPlayers.has(user.id) && !linkedUserIds.has(user.id))
+    .map((user) => ({ userId: user.id, username: user.username }));
+
+  return {
+    people,
+    personOfUser,
+    personOfPlayer,
+    players,
+    usernameOf,
+    inactiveUsers,
+    identityConflicts: toIdentityConflicts(sets.refusedJoins, players, usernameOf),
+  };
+}
+
+function toIdentityConflicts(
+  refusedJoins: RefusedJoin[],
+  players: PlayerRow[],
+  usernameOf: Map<number, string>,
+): IdentityConflict[] {
   const playerOf = new Map(players.map((player) => [player.id, player]));
   const accountRef = (userId: number): PlayingGraphAccountRef => ({
     userId,
     username: usernameOf.get(userId) ?? "",
   });
-  const identityConflicts = [...conflicts.values()]
-    .map((conflict) => {
-      const playerIds = [...conflict.playerIds].sort((a, b) => a - b);
-      return {
-        userIds: conflict.userIds,
-        playerIds,
-        accounts: [accountRef(conflict.userIds[0]), accountRef(conflict.userIds[1])] satisfies [
-          PlayingGraphAccountRef,
-          PlayingGraphAccountRef,
-        ],
-        players: playerIds.flatMap((id) => {
-          const player = playerOf.get(id);
-          return player ? [toPlayerRef(player, usernameOf)] : [];
-        }),
-      };
-    })
-    .sort((a, b) => a.userIds[0] - b.userIds[0] || a.userIds[1] - b.userIds[1]);
-
-  return { people, personOfUser, personOfPlayer, inactiveUsers, identityConflicts };
+  return refusedJoins.map(({ userIds, playerIds }) => ({
+    accounts: [accountRef(userIds[0]), accountRef(userIds[1])],
+    players: playerIds.flatMap((id) => {
+      const player = playerOf.get(id);
+      return player ? [toPlayerRef(player, usernameOf)] : [];
+    }),
+  }));
 }
 
 function mostFrequentName(names: string[]): string {
@@ -475,76 +536,77 @@ function mostFrequentName(names: string[]): string {
  * A Session is identified by its own id, so it counts once however many users accepted it.
  */
 function countAttendance(sessions: SessionRow[], resolution: Resolution): Attendance {
-  const shared = new Map<string, { a: Person; b: Person; sharedSessions: number }>();
+  const shared = new Map<string, SharedPair>();
+  const sessionsAttended = new Map<Person, number>();
   const seen = new Set<number>();
-  const tables: Person[][] = [];
+  const attendeesBySession: Person[][] = [];
 
   for (const session of sessions) {
     if (seen.has(session.id)) continue;
     seen.add(session.id);
 
-    const attendees = new Set<Person>();
+    const present = new Set<Person>();
     const recorder = resolution.personOfUser.get(session.userId);
-    if (recorder) attendees.add(recorder);
+    if (recorder) present.add(recorder);
     for (const playerId of session.playerIds) {
       const person = resolution.personOfPlayer.get(playerId);
-      if (person) attendees.add(person);
+      if (person) present.add(person);
     }
 
-    const sorted = [...attendees].sort((a, b) => a.order - b.order);
-    tables.push(sorted);
-    for (let i = 0; i < sorted.length; i++) {
-      sorted[i].sessionsAttended += 1;
-      for (let j = i + 1; j < sorted.length; j++) {
-        const key = `${sorted[i].order}|${sorted[j].order}`;
-        const pair = shared.get(key) ?? { a: sorted[i], b: sorted[j], sharedSessions: 0 };
+    const attendees = [...present].sort((a, b) => a.order - b.order);
+    attendeesBySession.push(attendees);
+    for (let i = 0; i < attendees.length; i++) {
+      sessionsAttended.set(attendees[i], (sessionsAttended.get(attendees[i]) ?? 0) + 1);
+      for (let j = i + 1; j < attendees.length; j++) {
+        const key = pairKey(attendees[i], attendees[j]);
+        const pair = shared.get(key) ?? { first: attendees[i], second: attendees[j], sharedSessions: 0 };
         pair.sharedSessions += 1;
         shared.set(key, pair);
       }
     }
   }
 
-  const pairs = [...shared.values()].sort((x, y) => x.a.order - y.a.order || x.b.order - y.b.order);
-  // Counted before any pruning, so the figure means "ever sat with".
+  const pairs = [...shared.values()].sort(
+    (a, b) => a.first.order - b.first.order || a.second.order - b.second.order,
+  );
+
+  // Every co-attendee, whatever the minimum, so the figures mean "ever sat with".
+  const coAttendeesOf = new Map<Person, { person: Person; sharedSessions: number }[]>();
+  const addCoAttendee = (person: Person, other: Person, sharedSessions: number) =>
+    coAttendeesOf.set(person, [...(coAttendeesOf.get(person) ?? []), { person: other, sharedSessions }]);
   for (const pair of pairs) {
-    pair.a.peopleSatWith += 1;
-    pair.b.peopleSatWith += 1;
+    addCoAttendee(pair.first, pair.second, pair.sharedSessions);
+    addCoAttendee(pair.second, pair.first, pair.sharedSessions);
   }
 
-  const companyOf = new Map<Person, { person: Person; sharedSessions: number }[]>();
-  const sit = (person: Person, other: Person, sharedSessions: number) =>
-    companyOf.set(person, [...(companyOf.get(person) ?? []), { person: other, sharedSessions }]);
-  for (const pair of pairs) {
-    sit(pair.a, pair.b, pair.sharedSessions);
-    sit(pair.b, pair.a, pair.sharedSessions);
+  const figuresOf = new Map<Person, AttendanceFigures>();
+  for (const [person, attended] of sessionsAttended) {
+    const coAttendees = coAttendeesOf.get(person) ?? [];
+    figuresOf.set(person, {
+      sessionsAttended: attended,
+      peopleSatWith: coAttendees.length,
+      topCoAttendees: [...coAttendees]
+        .sort((a, b) => b.sharedSessions - a.sharedSessions || a.person.order - b.person.order)
+        .slice(0, TOP_CO_ATTENDEES)
+        .map((entry) => ({
+          personId: entry.person.id,
+          label: entry.person.label,
+          sharedSessions: entry.sharedSessions,
+        })),
+    });
   }
-  for (const [person, company] of companyOf) {
-    person.topCoAttendees = company
-      .sort((x, y) => y.sharedSessions - x.sharedSessions || x.person.order - y.person.order)
-      .slice(0, TOP_CO_ATTENDEES)
-      .map((entry) => ({
-        personId: entry.person.id,
-        label: entry.person.label,
-        sharedSessions: entry.sharedSessions,
-      }));
-  }
-  return { pairs, tables };
+  return { pairs, attendeesBySession, figuresOf };
 }
 
 /**
  * Name matches worth an admin's look. Names never resolve anyone, so these are only reported.
  * "Played together" is any shared Session in the window, whatever the minimum the canvas uses.
  */
-function findPossibleSamePerson(
-  rows: PlayingGraphRows,
-  resolution: Resolution,
-  pairs: Attendance["pairs"],
-): PossibleSamePerson[] {
-  const playedTogether = new Set(pairs.map((pair) => `${pair.a.order}|${pair.b.order}`));
-  const usernameOf = new Map(rows.users.map((user) => [user.id, user.username]));
+function findPossibleSamePerson(resolution: Resolution, pairs: SharedPair[]): PossibleSamePerson[] {
+  const playedTogether = new Set(pairs.map((pair) => pairKey(pair.first, pair.second)));
 
   const byName = new Map<string, PlayerRow[]>();
-  for (const player of [...rows.players].sort((a, b) => a.id - b.id)) {
+  for (const player of resolution.players) {
     const name = normaliseName(player.name);
     if (name === "") continue;
     byName.set(name, [...(byName.get(name) ?? []), player]);
@@ -559,12 +621,13 @@ function findPossibleSamePerson(
         const [low, high] = [players[i], players[j]];
         if (low.userId === high.userId) continue;
         if (resolution.personOfPlayer.get(low.id) === resolution.personOfPlayer.get(high.id)) continue;
-        const lowOwner = resolution.personOfUser.get(low.userId);
-        const highOwner = resolution.personOfUser.get(high.userId);
-        if (!lowOwner || !highOwner) continue;
-        const [first, second] = lowOwner.order < highOwner.order ? [lowOwner, highOwner] : [highOwner, lowOwner];
-        if (!playedTogether.has(`${first.order}|${second.order}`)) continue;
-        found.push({ players: [toPlayerRef(low, usernameOf), toPlayerRef(high, usernameOf)] });
+        const lowHolder = resolution.personOfUser.get(low.userId);
+        const highHolder = resolution.personOfUser.get(high.userId);
+        if (!lowHolder || !highHolder) continue;
+        if (!playedTogether.has(pairKey(lowHolder, highHolder))) continue;
+        found.push({
+          players: [toPlayerRef(low, resolution.usernameOf), toPlayerRef(high, resolution.usernameOf)],
+        });
       }
     }
   }
@@ -579,7 +642,7 @@ function toPlayerRef(player: PlayerRow, usernameOf: Map<number, string>): Playin
   return {
     playerId: player.id,
     name: player.name,
-    ownerUserId: player.userId,
-    ownerUsername: usernameOf.get(player.userId) ?? "",
+    holderUserId: player.userId,
+    holderUsername: usernameOf.get(player.userId) ?? "",
   };
 }
