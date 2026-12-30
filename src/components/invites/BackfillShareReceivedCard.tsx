@@ -231,7 +231,7 @@ export default function BackfillShareReceivedCard({
             </p>
             {backfillShareNeedsReview(reviewRows) && (
               <p className="text-xs text-amber-400">
-                Sessions marked as a possible duplicate start unticked: you already recorded a
+                Sessions marked as a likely duplicate start unticked: you already recorded a
                 session with @{d.senderUsername} on that date. Tick one to accept it anyway.
               </p>
             )}
@@ -262,7 +262,7 @@ export default function BackfillShareReceivedCard({
                       </span>
                       {row.likelyDuplicate && !row.alreadyShared && (
                         <span className="block text-xs text-amber-400">
-                          Possible duplicate: you recorded a session with @{d.senderUsername} on this date
+                          Likely duplicate: you recorded a session with @{d.senderUsername} on this date
                         </span>
                       )}
                     </span>
