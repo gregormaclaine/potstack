@@ -376,7 +376,7 @@ export default function GroupSessionsView({
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 focus:border-zinc-500 focus:outline-none"
+              className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-base sm:text-sm text-zinc-200 focus:border-zinc-500 focus:outline-none"
             />
           </div>
           <div className="flex items-center gap-2">
@@ -385,7 +385,7 @@ export default function GroupSessionsView({
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 focus:border-zinc-500 focus:outline-none"
+              className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-base sm:text-sm text-zinc-200 focus:border-zinc-500 focus:outline-none"
             />
           </div>
           {selectedGroupId !== null && (
@@ -452,7 +452,8 @@ export default function GroupSessionsView({
                   value={saveLabel}
                   onChange={(e) => setSaveLabel(e.target.value)}
                   placeholder="Name this search…"
-                  className="w-40 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                  enterKeyHint="done"
+                  className="w-40 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-base sm:text-xs text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
                 />
                 <button
                   type="submit"

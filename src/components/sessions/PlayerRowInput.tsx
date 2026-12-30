@@ -43,6 +43,7 @@ function CurrencyInput({
       <input
         type="text"
         inputMode="decimal"
+        enterKeyHint="done"
         value={raw}
         onChange={(e) => {
           const v = e.target.value;
@@ -57,7 +58,7 @@ function CurrencyInput({
           onChange(final);
         }}
         autoFocus={autoFocus}
-        className="w-24 rounded border border-zinc-700 bg-zinc-800 py-1.5 pl-5 pr-2 text-right text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+        className="w-24 rounded border border-zinc-700 bg-zinc-800 py-1.5 pl-5 pr-2 text-right text-base sm:text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
       />
     </div>
   );

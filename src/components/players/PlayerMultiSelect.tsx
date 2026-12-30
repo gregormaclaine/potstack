@@ -85,7 +85,7 @@ export default function PlayerMultiSelect({
                 placeholder="Search players..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full rounded-md bg-zinc-800 px-2 py-1.5 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none"
+                className="w-full rounded-md bg-zinc-800 px-2 py-1.5 text-base sm:text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none"
               />
             </div>
             <ul className="max-h-48 overflow-y-auto py-1">

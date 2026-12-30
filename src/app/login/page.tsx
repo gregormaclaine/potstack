@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
+import { USERNAME_FIELD_PROPS } from "@/lib/usernameField";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -30,7 +31,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
+    <div className="flex min-h-dvh items-center justify-center bg-zinc-950 px-safe-4 pt-safe pb-safe">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <Link
@@ -60,7 +61,9 @@ export default function LoginPage() {
               onChange={(e) => setUsername(e.target.value)}
               required
               autoComplete="username"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              {...USERNAME_FIELD_PROPS}
+              enterKeyHint="go"
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>
 
@@ -78,7 +81,8 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete="current-password"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              enterKeyHint="go"
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>
 

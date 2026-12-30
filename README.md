@@ -35,11 +35,11 @@ A personal poker session tracker. Log your sessions, track profits, manage playe
    npm install
    ```
 
-2. Create a `.env.local` file in the project root:
+2. Copy the example env file and fill in at least `DATABASE_URL` and `AUTH_SECRET`:
+   ```bash
+   cp .env.example .env
    ```
-   DATABASE_URL="postgresql://user:password@localhost:5432/potstack"
-   AUTH_SECRET="a-random-secret-string"
-   ```
+   The VAPID keys are only needed for Push; without them the Push controls are hidden.
 
 3. Push the database schema:
    ```bash
@@ -66,4 +66,4 @@ The app runs at [http://localhost:3000](http://localhost:3000). Register an acco
 | `npm run build` | Production build |
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
-| `npm run test` | Run unit tests (Vitest) |
+| `npm run test` | Run the tests once |

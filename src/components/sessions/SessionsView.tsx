@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
 import CurrencyValue from "@/components/ui/CurrencyValue";
 import Modal from "@/components/ui/Modal";
+import Tooltip from "@/components/ui/Tooltip";
 import EventModal from "@/components/events/EventModal";
 import EventHeader from "@/components/events/EventHeader";
 import { getEventColor } from "@/components/events/eventColors";
@@ -17,6 +18,7 @@ import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/break
 import { formatDate } from "@/lib/formatters";
 import { editSessionHref, hasActiveFilters, isInEvent, sessionsHref, UNGROUPED_PARAM, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
+import { useServerState } from "@/hooks/useServerState";
 import type { UnifiedSession, PlayerGroup, PokerEvent } from "@/types";
 import SearchSnippets from "./SearchSnippets";
 import SessionFilters from "./SessionFilters";
@@ -63,14 +65,15 @@ function SessionRow({ session, searchText, onEdit, onDelete, onRemove }: {
               const inviterUsername = session.players.find(p => p.isInviter)?.linkedUsername;
               if (!inviterUsername) return null;
               return (
-                <span className="group relative inline-flex cursor-default items-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-zinc-600 group-hover:text-zinc-400" viewBox="0 0 20 20" fill="currentColor">
+                <Tooltip
+                  label="Shared Session"
+                  content={`shared by @${inviterUsername}`}
+                  className="inline-flex cursor-default items-center text-zinc-600 hover:text-zinc-400"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <path d="M15 8a3 3 0 1 0-2.977-2.63l-4.94 2.47a3 3 0 1 0 0 4.319l4.94 2.47a3 3 0 1 0 .895-1.789l-4.94-2.47a3.027 3.027 0 0 0 0-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
                   </svg>
-                  <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 opacity-0 transition-opacity group-hover:opacity-100">
-                    shared by @{inviterUsername}
-                  </span>
-                </span>
+                </Tooltip>
               );
             })()}
           </div>
@@ -160,7 +163,7 @@ export default function SessionsView({ criteria, result, initialEvents, players,
   const isFiltered = hasActiveFilters(criteria);
   const filters = useSessionFilters(criteria);
   const router = useRouter();
-  const [events, setEvents] = useState<PokerEvent[]>(initialEvents);
+  const [events, setEvents] = useServerState(initialEvents);
   const [collapsedEvents, setCollapsedEvents] = useState<Set<number>>(new Set());
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);

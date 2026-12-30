@@ -33,6 +33,7 @@ model User {
   notifications            Notification[]
   events                   Event[]
   acceptedSessions         AcceptedSession[]
+  pushDevices              PushDevice[]
 }
 
 model Event {
@@ -226,4 +227,18 @@ model AcceptedSession {
   updatedAt       DateTime       @updatedAt
 
   @@unique([userId, sessionId])
+}
+
+model PushDevice {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastPushAt DateTime?
+
+  @@index([userId])
 }

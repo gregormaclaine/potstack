@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
+import Tooltip from "@/components/ui/Tooltip";
 import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
 import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
+import { useServerState } from "@/hooks/useServerState";
+import { loadUnreadCount } from "@/lib/unreadCount";
 import type {
   NotificationRow,
   NotificationData,
@@ -61,12 +64,9 @@ function SessionLink({ sessionId, date, acceptedSessionId }: { sessionId: number
     );
   }
   return (
-    <span className="relative group cursor-default text-zinc-500 line-through">
+    <Tooltip content="Session no longer exists" className="cursor-default text-zinc-500 line-through">
       {label}
-      <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-max rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-        Session no longer exists
-      </span>
-    </span>
+    </Tooltip>
   );
 }
 
@@ -82,19 +82,26 @@ interface NotificationsFeedProps {
 
 function AdminIdBadge({ id }: { id: number }) {
   return (
-    <span className="relative group inline-flex items-center justify-center h-4 w-4 rounded-full bg-zinc-800 text-[10px] text-zinc-500 hover:text-zinc-300 cursor-help">
+    <Tooltip
+      label="Notification ID"
+      content={`ID: ${id}`}
+      className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-zinc-800 text-[10px] text-zinc-500 hover:text-zinc-300 cursor-help"
+    >
       #
-      <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-        ID: {id}
-      </span>
-    </span>
+    </Tooltip>
   );
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function NotificationsFeed({ notifications, myPlayers, isAdmin = false }: NotificationsFeedProps) {
-  const [notifList, setNotifList] = useState<NotificationRow[]>(notifications);
+  const [notifList, setNotifList] = useServerState(notifications);
+
+  // Rendering the feed marked everything read, so the count is only right once a
+  // render has arrived. This covers both opening the feed and refreshing it.
+  useEffect(() => {
+    void loadUnreadCount();
+  }, [notifications]);
 
   function replaceNotif(id: number, replacement: NotificationRow) {
     setNotifList((prev) => prev.map((n) => (n.id === id ? replacement : n)));

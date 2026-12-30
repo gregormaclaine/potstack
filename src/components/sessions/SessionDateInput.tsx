@@ -27,7 +27,7 @@ export default function SessionDateInput({ label, day, min, max, onChange }: Ses
         min={min}
         max={max}
         onChange={e => setDraft(e.target.value)}
-        className='scheme-dark rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500'
+        className='scheme-dark rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-base sm:text-xs text-zinc-200 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500'
       />
     </label>
   );

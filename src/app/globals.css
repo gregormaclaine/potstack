@@ -1,5 +1,49 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+}
+
+@theme {
+  --animate-sheet-in: sheet-in 200ms ease-out;
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
+/*
+ * Safe-area padding for the notch, status bar and home indicator. The insets are
+ * 0 on devices without them, so these then equal the plain spacing value.
+ * The `-N` forms take a Tailwind spacing step: `pb-safe-8` is `pb-8` plus the inset.
+ */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pt-safe-* {
+  padding-top: calc(--spacing(--value(number)) + env(safe-area-inset-top));
+}
+@utility mt-safe-* {
+  margin-top: calc(--spacing(--value(number)) + env(safe-area-inset-top));
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pb-safe-* {
+  padding-bottom: calc(--spacing(--value(number)) + env(safe-area-inset-bottom));
+}
+/* Sits directly on top of the phone tab bar (h-14 plus the home indicator). */
+@utility bottom-tab-bar {
+  bottom: calc(--spacing(14) + env(safe-area-inset-bottom));
+}
+/* Sideways the inset replaces the gutter rather than adding to it. */
+@utility px-safe-* {
+  padding-left: max(--spacing(--value(number)), env(safe-area-inset-left));
+  padding-right: max(--spacing(--value(number)), env(safe-area-inset-right));
+}
+
 :root {
   --background: #09090b;
   --foreground: #f4f4f5;
@@ -8,9 +52,41 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Installed App only: stop the whole page rubber-banding. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
 }
 
 * {
   box-sizing: border-box;
+}
+
+/*
+ * iOS zooms the page when a field with text under 16px gets focus. Outside any
+ * layer, so that on phones this beats every text-size class a field may have.
+ */
+input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"]
+  ),
+select,
+textarea {
+  @variant max-sm {
+    font-size: max(1rem, 16px);
+  }
 }

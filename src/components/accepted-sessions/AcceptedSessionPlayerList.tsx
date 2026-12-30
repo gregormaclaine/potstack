@@ -4,6 +4,8 @@ import { useState } from "react";
 import Badge from "@/components/ui/Badge";
 import CurrencyValue from "@/components/ui/CurrencyValue";
 import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
+import Tooltip from "@/components/ui/Tooltip";
+import { useServerState } from "@/hooks/useServerState";
 import type { AcceptedSessionPlayer } from "@/types";
 
 interface Creator {
@@ -22,7 +24,7 @@ interface Props {
 }
 
 export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPlayers, myPlayers, creator }: Props) {
-  const [players, setPlayers] = useState(initialPlayers);
+  const [players, setPlayers] = useServerState(initialPlayers);
   const [linkingId, setLinkingId] = useState<number | null>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<ComboboxPlayer | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,15 +70,12 @@ export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPl
 
   function linkIcon(tooltip: string) {
     return (
-      <span className="group/link relative">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 text-emerald-400">
+      <Tooltip label="Linked Player" content={tooltip} className="inline-flex cursor-default items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 text-emerald-400" aria-hidden="true">
           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
         </svg>
-        <span className="pointer-events-none absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 opacity-0 transition-opacity group-hover/link:opacity-100">
-          {tooltip}
-        </span>
-      </span>
+      </Tooltip>
     );
   }
 
