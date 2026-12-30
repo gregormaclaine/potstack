@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -10,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
+import { useDismiss } from "@/hooks/useDismiss";
 
 type Side = "top" | "bottom";
 
@@ -86,23 +86,7 @@ export default function Tooltip({ content, children, label, side = "top", classN
     };
   }, [open, side, content]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (e: PointerEvent) => {
-      if (!(e.target instanceof Node)) return;
-      if (triggerRef.current?.contains(e.target) || bubbleRef.current?.contains(e.target)) return;
-      setOpen(false);
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), triggerRef, bubbleRef);
 
   function handleClick() {
     const press = pressRef.current;
