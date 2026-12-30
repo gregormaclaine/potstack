@@ -20,14 +20,11 @@ interface PageNavigation {
 }
 
 const PAGES: { pattern: RegExp; page: PageNavigation }[] = [
-  { pattern: /^\/dashboard$/, page: { title: "Dashboard" } },
-  { pattern: /^\/sessions$/, page: { title: "Sessions" } },
+  ...SECTIONS.map(({ href, label }) => ({ pattern: new RegExp(`^${href}$`), page: { title: label } })),
   { pattern: /^\/sessions\/new$/, page: { title: "New Session", parent: "/sessions" } },
   { pattern: /^\/sessions\/[^/]+$/, page: { title: "Session", parent: "/sessions" } },
   { pattern: /^\/sessions\/[^/]+\/edit$/, page: { title: "Edit Session", parent: "/sessions" } },
   { pattern: /^\/accepted-sessions\/[^/]+$/, page: { title: "Shared Session", parent: "/sessions" } },
-  { pattern: /^\/players$/, page: { title: "Players" } },
-  { pattern: /^\/breakdowns$/, page: { title: "Breakdowns" } },
   { pattern: /^\/breakdowns\/group-sessions$/, page: { title: "Group Sessions", parent: "/breakdowns" } },
   { pattern: /^\/breakdowns\/stats$/, page: { title: "Statistical Analysis", parent: "/breakdowns" } },
   { pattern: /^\/notifications$/, page: { title: "Notifications" } },
