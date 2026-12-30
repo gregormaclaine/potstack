@@ -5,6 +5,7 @@ import {
   backfillShareReviewList,
   backfillSharesOnLinkAccept,
   canAnswerBackfillShare,
+  eligibleBackfillShareCounts,
   eligibleForBackfillShare,
 } from '@/lib/backfillShare';
 
@@ -65,6 +66,37 @@ describe('eligibleForBackfillShare', () => {
     const entries = [entry(1, { buyIn: null, cashOut: null }), entry(2, { inviteStatus: 'REJECTED' })];
 
     expect(eligibleForBackfillShare(entries)).toEqual([]);
+  });
+});
+
+describe('eligibleBackfillShareCounts', () => {
+  const DANA = 70;
+  const ROBIN = 71;
+
+  it('counts the eligible Sessions of each Player separately', () => {
+    const entries = [
+      { ...entry(1), playerId: DANA },
+      { ...entry(2), playerId: ROBIN },
+      { ...entry(3), playerId: DANA },
+    ];
+
+    expect(eligibleBackfillShareCounts(entries)).toEqual(new Map([[DANA, 2], [ROBIN, 1]]));
+  });
+
+  it('counts only what a Backfill Share would include', () => {
+    const entries = [
+      { ...entry(1), playerId: DANA },
+      { ...entry(2, { buyIn: null, cashOut: null }), playerId: DANA },
+      { ...entry(3, { inviteStatus: 'REJECTED' }), playerId: DANA },
+    ];
+
+    expect(eligibleBackfillShareCounts(entries)).toEqual(new Map([[DANA, 1]]));
+  });
+
+  it('has no count for a Player with nothing eligible', () => {
+    const entries = [{ ...entry(1, { inviteStatus: 'PENDING' }), playerId: ROBIN }];
+
+    expect(eligibleBackfillShareCounts(entries).has(ROBIN)).toBe(false);
   });
 });
 
@@ -275,13 +307,34 @@ describe('canAnswerBackfillShare', () => {
 });
 
 describe('backfillSharesOnLinkAccept', () => {
+  const SAM = 1;
+  const ALEX = 2;
+
+  /** Sam requested the link, and Alex is accepting it. */
+  function link(backfillShareOnAccept: boolean) {
+    return { ownerUserId: SAM, linkedUserId: ALEX, backfillShareOnAccept };
+  }
+
   it('starts the requester\'s Backfill Share when they ticked the box on their link request', () => {
-    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: true })).toEqual([
-      { senderUserId: 1, startedFrom: 'link_request' },
+    expect(backfillSharesOnLinkAccept(link(true), false)).toEqual([
+      { senderUserId: SAM, startedFrom: 'link_request' },
     ]);
   });
 
-  it('starts none when the requester left the box unticked', () => {
-    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: false })).toEqual([]);
+  it('starts none when neither the requester nor the acceptor ticked the box', () => {
+    expect(backfillSharesOnLinkAccept(link(false), false)).toEqual([]);
+  });
+
+  it('starts the acceptor\'s Backfill Share back to the requester when they ticked the box on accepting', () => {
+    expect(backfillSharesOnLinkAccept(link(false), true)).toEqual([
+      { senderUserId: ALEX, startedFrom: 'link_accept' },
+    ]);
+  });
+
+  it('starts one each way when both ticked the box, each on its own', () => {
+    expect(backfillSharesOnLinkAccept(link(true), true)).toEqual([
+      { senderUserId: SAM, startedFrom: 'link_request' },
+      { senderUserId: ALEX, startedFrom: 'link_accept' },
+    ]);
   });
 });

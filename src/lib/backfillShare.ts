@@ -22,6 +22,20 @@ export function eligibleForBackfillShare<T extends BackfillShareEntry>(entries: 
   );
 }
 
+/**
+ * How many Sessions a Backfill Share would Share right now for each Player among
+ * the entries. A Player with nothing eligible has no count.
+ */
+export function eligibleBackfillShareCounts(
+  entries: (BackfillShareEntry & { playerId: number })[],
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const entry of eligibleForBackfillShare(entries)) {
+    counts.set(entry.playerId, (counts.get(entry.playerId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** Where a Backfill Share was started, recorded with the event that tracks its creation. */
 export type BackfillShareStartedFrom = 'accepted_link' | 'link_request' | 'link_accept';
 
@@ -174,18 +188,27 @@ export interface BackfillShareOnLinkAccept {
 /** The parts of a Player Link that decide which Backfill Shares its acceptance starts. */
 export interface AcceptedLinkChoices {
   ownerUserId: number;
+  linkedUserId: number;
   /** The requester's choice, stored on the Player Link when they asked for it. */
   backfillShareOnAccept: boolean;
 }
 
 /**
- * The Backfill Shares that accepting this Player Link starts. Each is still
- * subject to something being eligible at that moment.
+ * The Backfill Shares that accepting this Player Link starts: the requester's if
+ * they chose one when asking, and the acceptor's if they chose one on accepting.
+ * The two are independent, and each is still subject to something being eligible
+ * at that moment.
  */
-export function backfillSharesOnLinkAccept(link: AcceptedLinkChoices): BackfillShareOnLinkAccept[] {
+export function backfillSharesOnLinkAccept(
+  link: AcceptedLinkChoices,
+  acceptorBackfillShare: boolean,
+): BackfillShareOnLinkAccept[] {
   const shares: BackfillShareOnLinkAccept[] = [];
   if (link.backfillShareOnAccept) {
     shares.push({ senderUserId: link.ownerUserId, startedFrom: 'link_request' });
+  }
+  if (acceptorBackfillShare) {
+    shares.push({ senderUserId: link.linkedUserId, startedFrom: 'link_accept' });
   }
   return shares;
 }

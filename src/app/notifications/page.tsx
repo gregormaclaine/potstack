@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
 import NotificationsFeed from "@/components/invites/NotificationsFeed";
 import PushCard from "@/components/invites/PushCard";
+import { countEligibleBackfillEntriesByPlayer } from "@/lib/createBackfillShare";
 import type { NotificationRow, NotificationData, NotificationType } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export default async function InvitesPage() {
   const session = await auth();
   const userId = Number(session!.user!.id);
 
-  const [rawNotifications, myPlayers] = await Promise.all([
+  const [rawNotifications, players] = await Promise.all([
     prisma.notification.findMany({
       where: { userId },
       include: {
@@ -33,6 +34,19 @@ export default async function InvitesPage() {
           data: { read: true },
         })]),
   ]);
+
+  // A pending link request's accept card offers a Backfill Share for whichever Player
+  // is picked, so it needs the eligible count of every Player the user could pick.
+  const hasPendingLinkRequest = rawNotifications.some(
+    (n) => n.type === "link_request_received" && n.link?.status === "PENDING",
+  );
+  const eligibleCounts = hasPendingLinkRequest
+    ? await countEligibleBackfillEntriesByPlayer(userId)
+    : new Map<number, number>();
+  const myPlayers = players.map((player) => ({
+    ...player,
+    backfillEligibleCount: eligibleCounts.get(player.id) ?? 0,
+  }));
 
   const notifications: NotificationRow[] = rawNotifications.map((n) => ({
     id: n.id,
