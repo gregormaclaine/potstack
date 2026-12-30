@@ -2,10 +2,12 @@
 
 import clsx from 'clsx';
 import { getEventColor } from '@/components/events/eventColors';
+import { GROUP_COLORS } from '@/components/players/PlayerList';
 import { formatDate } from '@/lib/formatters';
 import { hasActiveFilters } from '@/lib/session-filtering';
-import type { PokerEvent } from '@/types';
+import type { PlayerGroup, PokerEvent } from '@/types';
 import EventFilter from './EventFilter';
+import PlayerGroupFilter from './PlayerGroupFilter';
 import SessionDateInput from './SessionDateInput';
 import SessionSearchBox from './SessionSearchBox';
 import type { SessionFilterState } from './useSessionFilters';
@@ -20,9 +22,21 @@ interface FilterChip {
 
 interface SessionFiltersProps extends SessionFilterState {
   events: PokerEvent[];
+  playerGroups: PlayerGroup[];
 }
 
-export default function SessionFilters({ criteria, change, clearAll, clearCount, events }: SessionFiltersProps) {
+export default function SessionFilters({
+  criteria,
+  change,
+  clearAll,
+  clearCount,
+  events,
+  playerGroups,
+}: SessionFiltersProps) {
+  const playerGroupIds = criteria.playerGroupIds ?? [];
+  const changePlayerGroups = (ids: (number | null)[]) =>
+    change({ playerGroupIds: ids.length > 0 ? ids : undefined });
+
   // One entry per active filter value. Each new filter adds its own here.
   const chips: FilterChip[] = [];
   if (criteria.text !== undefined) {
@@ -30,6 +44,15 @@ export default function SessionFilters({ criteria, change, clearAll, clearCount,
       key: 'text',
       label: `“${criteria.text}”`,
       onRemove: () => change({ text: undefined }),
+    });
+  }
+  for (const id of playerGroupIds) {
+    const group = playerGroups.find(g => g.id === id);
+    chips.push({
+      key: `player-group-${id ?? 'ungrouped'}`,
+      label: id === null ? 'Ungrouped' : (group?.name ?? 'Player Group'),
+      dotClass: group && (GROUP_COLORS[group.color] ?? GROUP_COLORS.zinc).bg,
+      onRemove: () => changePlayerGroups(playerGroupIds.filter(other => other !== id)),
     });
   }
   if (criteria.eventId !== undefined) {
@@ -61,7 +84,10 @@ export default function SessionFilters({ criteria, change, clearAll, clearCount,
       <SessionSearchBox key={clearCount} text={criteria.text} onChange={text => change({ text })} />
 
       <div className='flex flex-wrap items-center gap-2'>
-        {/* Filter controls. Players and Player Groups go here, before the Event. */}
+        {/* Filter controls. Players go here, before the Player Groups. */}
+        {playerGroups.length > 0 && (
+          <PlayerGroupFilter playerGroups={playerGroups} selectedIds={playerGroupIds} onChange={changePlayerGroups} />
+        )}
         {events.length > 0 && (
           <EventFilter events={events} selectedId={criteria.eventId} onChange={eventId => change({ eventId })} />
         )}
