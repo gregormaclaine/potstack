@@ -3,10 +3,11 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { clsx } from "clsx";
 import UnreadBadge from "@/components/layout/UnreadBadge";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { signOutDevice } from "@/lib/signOutDevice";
 import { SECTIONS, hasNavigation, isWithin } from "@/lib/navigation";
 
 export default function Navbar() {
@@ -127,7 +128,7 @@ export default function Navbar() {
                     <UnreadBadge />
                   </Link>
                   <button
-                    onClick={() => signOut({ callbackUrl: "/" })}
+                    onClick={() => signOutDevice()}
                     className="w-full px-4 py-2 text-left text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                   >
                     Sign out

@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { clsx } from "clsx";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { signOutDevice } from "@/lib/signOutDevice";
 
 /** The phone account menu: opens on tap, closes on a tap elsewhere or Escape. */
 export default function AvatarMenu() {
@@ -73,7 +74,7 @@ export default function AvatarMenu() {
           ))}
           <button
             type="button"
-            onClick={() => signOut({ callbackUrl: "/" })}
+            onClick={() => signOutDevice()}
             className="min-h-11 w-full px-4 text-left text-sm text-zinc-400 active:bg-zinc-800"
           >
             Sign out
