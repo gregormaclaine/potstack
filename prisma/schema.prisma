@@ -218,7 +218,7 @@ model AcceptedSession {
   inviteId        Int?           @unique
   invite          SessionInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
   sessionPlayerId Int            @unique
-  sessionPlayer   SessionPlayer  @relation("AcceptedSessionPlayer", fields: [sessionPlayerId], references: [id], onDelete: SetNull)
+  sessionPlayer   SessionPlayer  @relation("AcceptedSessionPlayer", fields: [sessionPlayerId], references: [id], onDelete: Cascade)
   linkId          Int
   link            PlayerLink     @relation("AcceptedSessionLink", fields: [linkId], references: [id], onDelete: SetNull)
   localLocation   String?

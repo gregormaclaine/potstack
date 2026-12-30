@@ -58,8 +58,8 @@ export async function createNotification(args: CreateNotificationArgs): Promise<
 }
 
 /**
- * A Push replaces an earlier one with the same tag. Editing a Session shares it
- * again as a new Notification, so invites are tagged by Session to not stack up.
+ * A Push replaces an earlier one with the same tag. Sharing a Session again
+ * sends a new Notification, so invites are tagged by Session to not stack up.
  */
 function getPushTag(notificationId: number, { data, sessionId }: CreateNotificationArgs): string {
   return data.type === "session_invite_received" && sessionId !== undefined
