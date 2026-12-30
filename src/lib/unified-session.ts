@@ -157,11 +157,13 @@ async function resolvePlayersBatch(
 type RawAccepted = {
   id: number;
   sessionId: number;
+  sessionPlayerId: number;
   localLocation: string | null;
   localNotes: string | null;
   createdAt: Date;
   updatedAt: Date;
   sessionPlayer: { buyIn: number | null; cashOut: number | null; profit: number | null };
+  /** Null once the Player Link the Shared Session came through has been deleted. */
   link: {
     id: number;
     ownerUserId: number;
@@ -170,7 +172,7 @@ type RawAccepted = {
     linkedPlayerId: number | null;
     ownerPlayer: { id: number; name: string; group: PlayerGroup | null };
     linkedPlayer: { id: number; name: string; group: PlayerGroup | null } | null;
-  };
+  } | null;
   session: {
     date: Date;
     location: string | null;
@@ -180,6 +182,7 @@ type RawAccepted = {
     profit: number;
     user: { username: string };
     players: Array<{
+      id: number;
       playerId: number;
       buyIn: number | null;
       cashOut: number | null;
@@ -189,17 +192,31 @@ type RawAccepted = {
   };
 };
 
-function mapAcceptedSession(
+/**
+ * The recorder's Players in a Shared Session other than the one standing for the user.
+ * That one is found through the Player Link, and through the Shared Session's own
+ * entry so it is still found once the link has been deleted.
+ */
+function otherSessionPlayers(raw: RawAccepted, userId: number): RawAccepted['session']['players'] {
+  const myPlayerId = raw.link
+    ? (userId === raw.link.ownerUserId ? raw.link.linkedPlayerId : raw.link.ownerPlayerId)
+    : null;
+  return raw.session.players.filter(sp => sp.playerId !== myPlayerId && sp.id !== raw.sessionPlayerId);
+}
+
+export function mapAcceptedSession(
   raw: RawAccepted,
   userId: number,
   linkGraphResolved: Map<number, PlayerInfoWithUsername>,
   equivalenceMap: Map<string, PlayerInfo>,
 ): UnifiedSession {
-  const inviteeIsOwner = userId === raw.link.ownerUserId;
-  const excludePlayerId = inviteeIsOwner ? raw.link.linkedPlayerId : raw.link.ownerPlayerId;
-  const inviterPlayer = inviteeIsOwner ? raw.link.ownerPlayer : raw.link.linkedPlayer;
+  const link = raw.link;
+  // With no Player Link left, the recorder is no Player of the user's and shows by username.
+  const inviterPlayer = link
+    ? (userId === link.ownerUserId ? link.ownerPlayer : link.linkedPlayer)
+    : null;
 
-  const otherPlayers = raw.session.players.filter(sp => sp.playerId !== excludePlayerId);
+  const otherPlayers = otherSessionPlayers(raw, userId);
 
   const inviterEntry: UnifiedSessionPlayer = {
     playerId: inviterPlayer?.id ?? null,
@@ -229,7 +246,8 @@ function mapAcceptedSession(
       };
     }
 
-    const eqMatch = equivalenceMap.get(`${sp.playerId}_${raw.link.id}`);
+    // A Player Equivalence belongs to its Player Link and is deleted with it.
+    const eqMatch = link ? equivalenceMap.get(`${sp.playerId}_${link.id}`) : undefined;
     if (eqMatch) {
       return {
         playerId: eqMatch.id,
@@ -280,13 +298,8 @@ async function buildAcceptedSessions(rawAccepted: RawAccepted[], userId: number)
   const allLinkIds = new Set<number>();
 
   for (const raw of rawAccepted) {
-    const inviteeIsOwner = userId === raw.link.ownerUserId;
-    const excludePlayerId = inviteeIsOwner ? raw.link.linkedPlayerId : raw.link.ownerPlayerId;
-
-    for (const sp of raw.session.players) {
-      if (sp.playerId !== excludePlayerId) allOtherPlayerIds.add(sp.playerId);
-    }
-    allLinkIds.add(raw.link.id);
+    for (const sp of otherSessionPlayers(raw, userId)) allOtherPlayerIds.add(sp.playerId);
+    if (raw.link) allLinkIds.add(raw.link.id);
   }
 
   const { linkGraphResolved, equivalenceMap } = await resolvePlayersBatch(
@@ -310,6 +323,7 @@ const acceptedSessionInclude = {
       user: { select: { username: true } },
       players: {
         select: {
+          id: true,
           playerId: true,
           buyIn: true,
           cashOut: true,

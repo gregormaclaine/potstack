@@ -61,8 +61,11 @@ export async function POST(
   }
 
   // Also add the session creator as a player using their mapped player in invitee's account
-  const inviteeIsOwner = userId === accepted.link.ownerUserId;
-  const creatorMappedPlayerId = inviteeIsOwner ? accepted.link.linkedPlayerId : accepted.link.ownerPlayerId;
+  // (none once the Player Link the Shared Session came through has been deleted)
+  const link = accepted.link;
+  const creatorMappedPlayerId = link
+    ? (userId === link.ownerUserId ? link.linkedPlayerId : link.ownerPlayerId)
+    : null;
   if (creatorMappedPlayerId) {
     additionalPlayers.push({ playerId: creatorMappedPlayerId, buyIn: src.buyIn, cashOut: src.cashOut, profit: src.profit });
   }

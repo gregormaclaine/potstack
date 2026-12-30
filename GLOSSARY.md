@@ -14,7 +14,7 @@ _Avoid_: Game, night
 A **Session** the user recorded themselves.
 
 **Shared Session**:
-A **Session** recorded by another user that the user accepted an invite to, appearing in their own list with their own result.
+A **Session** recorded by another user that the user accepted an invite to, appearing in their own list with their own result. It outlives the **Player Link** it came through: once that link is deleted it carries on with no link.
 _Avoid_: Accepted session, invited session
 
 **Notes**:

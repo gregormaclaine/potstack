@@ -219,8 +219,8 @@ model AcceptedSession {
   invite          SessionInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
   sessionPlayerId Int            @unique
   sessionPlayer   SessionPlayer  @relation("AcceptedSessionPlayer", fields: [sessionPlayerId], references: [id], onDelete: SetNull)
-  linkId          Int
-  link            PlayerLink     @relation("AcceptedSessionLink", fields: [linkId], references: [id], onDelete: SetNull)
+  linkId          Int?
+  link            PlayerLink?    @relation("AcceptedSessionLink", fields: [linkId], references: [id], onDelete: SetNull)
   localLocation   String?
   localNotes      String?
   createdAt       DateTime       @default(now())
