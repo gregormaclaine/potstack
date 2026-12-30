@@ -17,6 +17,7 @@ export default function SessionsLoading() {
       <Skeleton className="mb-3 h-9 w-full" />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Skeleton className="h-7 w-28 rounded-full" />
+        <Skeleton className="h-8 w-32" />
         <Skeleton className="h-8 w-24" />
         <Skeleton className="h-8 w-44" />
         <Skeleton className="h-8 w-40" />

@@ -9,7 +9,7 @@ import {
   sessionsHref,
   type SessionCriteria,
 } from '@/lib/session-filtering';
-import type { PokerEvent, UnifiedSession, UnifiedSessionPlayer } from '@/types';
+import type { PlayerGroup, PokerEvent, UnifiedSession, UnifiedSessionPlayer } from '@/types';
 
 function makeSession(overrides: Partial<UnifiedSession> & { id: number }): UnifiedSession {
   return {
@@ -52,6 +52,15 @@ function makeEvent(overrides: Partial<PokerEvent> & { id: number }): PokerEvent 
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
   };
+}
+
+const UNI: PlayerGroup = { id: 1, name: 'Uni', color: 'indigo' };
+const WORK: PlayerGroup = { id: 2, name: 'Work', color: 'rose' };
+const HOME: PlayerGroup = { id: 3, name: 'Home', color: 'cyan' };
+
+/** One Player for each Player Group given, null being a Player without one. */
+function playersIn(...groups: (PlayerGroup | null)[]): UnifiedSessionPlayer[] {
+  return groups.map((group, i) => ({ ...makePlayer(i + 1), group }));
 }
 
 describe('ordering', () => {
@@ -296,6 +305,73 @@ describe('Player filter', () => {
 
     expect(listSessions(candidates, criteria, [makeEvent({ id: 7 })]).sessions.map(s => s.id)).toEqual([1]);
   });
+
+  it('combines with the Player Group filter as AND', () => {
+    const uniPlayers = playersIn(UNI, UNI);
+    const candidates = [
+      makeSession({ id: 1, players: uniPlayers }),
+      makeSession({ id: 2, players: uniPlayers.slice(0, 1) }),
+      makeSession({ id: 3, players: playersIn(WORK, WORK) }),
+    ];
+
+    expect(
+      listSessions(candidates, { page: 1, playerIds: [2], playerGroupIds: [UNI.id] }).sessions.map(s => s.id),
+    ).toEqual([1]);
+  });
+});
+
+describe('Player Group filter', () => {
+  const sessions = [
+    makeSession({ id: 1, players: playersIn(UNI, UNI, WORK) }),
+    makeSession({ id: 2, players: playersIn(WORK, WORK, HOME) }),
+    makeSession({ id: 3, players: playersIn(UNI, WORK) }),
+    makeSession({ id: 4, players: playersIn(UNI, null, null) }),
+    makeSession({ id: 5, players: [] }),
+  ];
+  const matching = (playerGroupIds: (number | null)[]) =>
+    listSessions(sessions, { page: 1, playerGroupIds }).sessions.map(s => s.id);
+
+  it('keeps sessions where the Player Group is predominant, not those with a minority Player from it', () => {
+    expect(matching([UNI.id])).toEqual([1, 3]);
+    expect(matching([HOME.id])).toEqual([]);
+  });
+
+  it('keeps sessions matching any of several Player Groups', () => {
+    expect(matching([UNI.id, WORK.id])).toEqual([1, 2, 3]);
+  });
+
+  it('matches a session with two Predominant Groups by either', () => {
+    expect(matching([UNI.id])).toContain(3);
+    expect(matching([WORK.id])).toEqual([2, 3]);
+  });
+
+  it('matches Ungrouped only where most Players have no Player Group, alone or beside a Player Group', () => {
+    expect(matching([null])).toEqual([4]);
+    expect(matching([null, WORK.id])).toEqual([2, 3, 4]);
+  });
+
+  it("matches a Shared Session through the user's own Players, an unmapped Player adding no Player Group", () => {
+    const [mapped, unmapped] = playersIn(UNI, null);
+    const unknown = { ...unmapped, playerId: null, playerName: "Recorder's Tom" };
+    const shared = [
+      makeSession({ id: 1, source: 'accepted', players: [mapped, unknown] }),
+      makeSession({ id: 2, source: 'accepted', players: [unknown] }),
+    ];
+
+    expect(listSessions(shared, { page: 1, playerGroupIds: [UNI.id] }).sessions.map(s => s.id)).toEqual([1]);
+    expect(listSessions(shared, { page: 1, playerGroupIds: [null] }).sessions.map(s => s.id)).toEqual([2]);
+  });
+
+  it('combines with the other filters as AND', () => {
+    const atVic = [
+      makeSession({ id: 1, location: 'Vic', players: playersIn(UNI) }),
+      makeSession({ id: 2, location: 'Vic', players: playersIn(WORK) }),
+      makeSession({ id: 3, location: 'Home', players: playersIn(UNI) }),
+    ];
+    const criteria = { page: 1, text: 'vic', playerGroupIds: [UNI.id] };
+
+    expect(listSessions(atVic, criteria).sessions.map(s => s.id)).toEqual([1]);
+  });
 });
 
 describe('search snippets', () => {
@@ -437,6 +513,26 @@ describe('Event in the query parameters', () => {
   );
 });
 
+describe('Player Groups in the query parameters', () => {
+  const playerGroups = [UNI, WORK];
+  const parse = (value: string | string[] | undefined) =>
+    parseSessionCriteria({ playerGroups: value }, { playerGroups });
+
+  it('reads a comma-separated list, with a reserved value for Ungrouped', () => {
+    expect(parse('2').playerGroupIds).toEqual([2]);
+    expect(parse('2,ungrouped,1').playerGroupIds).toEqual([2, null, 1]);
+    expect(parse(['1', '2']).playerGroupIds).toEqual([1]);
+  });
+
+  it('drops unknown, malformed and repeated ids, keeping the rest', () => {
+    expect(parse('99,1,,abc,-2,1').playerGroupIds).toEqual([1]);
+  });
+
+  it.each([[undefined], [''], [[]], ['99'], ['abc'], [',']])('is no filter when the parameter is %j', value => {
+    expect(hasActiveFilters(parse(value))).toBe(false);
+  });
+});
+
 describe('date range in the query parameters', () => {
   it('reads either date alone or both, using the first value when repeated', () => {
     expect(parseSessionCriteria({ from: '2026-03-01' })).toEqual({ page: 1, from: '2026-03-01' });
@@ -488,9 +584,14 @@ describe('sessions page URL', () => {
     { page: 2, playerIds: [5, 4], eventId: 7 },
     { page: 1, eventId: 7 },
     { page: 1, from: '2026-03-01' },
+    { page: 2, playerGroupIds: [2, null] },
     { page: 2, text: 'vic', eventId: 7, from: '2026-03-01', to: '2026-03-31' },
   ])('reads back to the same criteria: %j', criteria => {
-    const known = { events: [makeEvent({ id: 7 })], players: [{ id: 4 }, { id: 5 }] };
+    const known = {
+      events: [makeEvent({ id: 7 })],
+      players: [{ id: 4 }, { id: 5 }],
+      playerGroups: [UNI, WORK],
+    };
 
     expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)), known)).toEqual(criteria);
   });
