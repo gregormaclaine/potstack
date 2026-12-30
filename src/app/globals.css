@@ -4,6 +4,16 @@
   --font-sans: var(--font-geist-sans);
 }
 
+@theme {
+  --animate-sheet-in: sheet-in 200ms ease-out;
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
 /*
  * Safe-area padding for the notch, status bar and home indicator. The insets are
  * 0 on devices without them, so these then equal the plain spacing value.
