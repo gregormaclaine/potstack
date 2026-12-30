@@ -542,7 +542,9 @@ describe('resolving Players to People', () => {
       sessions: [makeSession(100, 1, [10]), makeSession(101, 3, [30])],
     });
 
-    expect(payload.identityConflicts).toEqual([{ userIds: [2, 4], playerIds: [10, 30] }]);
+    expect(payload.identityConflicts).toEqual([
+      expect.objectContaining({ userIds: [2, 4], playerIds: [10, 30] }),
+    ]);
     expect(edgeList(payload)).toEqual(['user-1~user-2:1', 'user-3~user-4:1']);
   });
 
@@ -815,6 +817,105 @@ describe('time window', () => {
 
     expect(payload.clusters).toEqual([
       { number: 1, users: [{ userId: 1, username: 'anna' }], peopleCount: 2, sessionCount: 1 },
+    ]);
+  });
+});
+
+describe('possible same person', () => {
+  it('lists two Players of users who have played together whose names match after trimming and case-folding', () => {
+    const payload = build({
+      users: [ANNA, BEN],
+      players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'Ben'), makePlayer(20, 2, '  dAVE ')],
+      playerLinks: [makeLink(1, 11, 2, null)],
+      sessions: [makeSession(100, 1, [10, 11])],
+    });
+
+    expect(payload.possibleSamePerson).toEqual([
+      {
+        players: [
+          { playerId: 10, name: 'Dave', ownerUserId: 1, ownerUsername: 'anna' },
+          { playerId: 20, name: '  dAVE ', ownerUserId: 2, ownerUsername: 'ben' },
+        ],
+      },
+    ]);
+  });
+
+  it('leaves out a name match already resolved to one Person', () => {
+    const payload = build({
+      users: [ANNA, BEN],
+      players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'Ben'), makePlayer(20, 2, 'Dave')],
+      playerLinks: [makeLink(1, 11, 2, null)],
+      playerEquivalences: [makeEquivalence(10, 20)],
+      sessions: [makeSession(100, 1, [10, 11])],
+    });
+
+    expect(payload.possibleSamePerson).toEqual([]);
+  });
+
+  it('leaves out a name match between users who have not played together', () => {
+    // Anna and Ben each record their own Dave, and neither has Attended a Session with the other.
+    const payload = build({
+      users: [ANNA, BEN],
+      players: [makePlayer(10, 1, 'Dave'), makePlayer(20, 2, 'Dave')],
+      sessions: [makeSession(100, 1, [10]), makeSession(101, 2, [20])],
+    });
+
+    expect(payload.possibleSamePerson).toEqual([]);
+  });
+
+  it('leaves out two Players in the same user\'s list', () => {
+    const payload = build({
+      users: [ANNA],
+      players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'dave')],
+      sessions: [makeSession(100, 1, [10, 11])],
+    });
+
+    expect(payload.possibleSamePerson).toEqual([]);
+  });
+
+  it('counts users as having played together whatever the minimum shared Sessions', () => {
+    const payload = build(
+      {
+        users: [ANNA, BEN],
+        players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'Ben'), makePlayer(20, 2, 'Dave')],
+        playerLinks: [makeLink(1, 11, 2, null)],
+        sessions: [makeSession(100, 1, [10, 11])],
+      },
+      { minSharedSessions: 5 },
+    );
+
+    expect(payload.possibleSamePerson.map((pair) => pair.players.map((p) => p.playerId))).toEqual([[10, 20]]);
+  });
+});
+
+describe('identity conflicts', () => {
+  it('reports the accounts and the Players involved in a conflict by name', () => {
+    const DAN = makeUser(4, 'dan');
+    const payload = build({
+      users: [ANNA, BEN, CARA, DAN],
+      players: [
+        makePlayer(10, 1, 'Benny'),
+        makePlayer(20, 2, 'Ann'),
+        makePlayer(30, 3, 'Danny'),
+        makePlayer(40, 4, 'Caz'),
+      ],
+      playerLinks: [makeLink(1, 10, 2, 20), makeLink(3, 30, 4, 40)],
+      playerEquivalences: [makeEquivalence(30, 10)],
+    });
+
+    expect(payload.identityConflicts).toEqual([
+      {
+        userIds: [2, 4],
+        playerIds: [10, 30],
+        accounts: [
+          { userId: 2, username: 'ben' },
+          { userId: 4, username: 'dan' },
+        ],
+        players: [
+          { playerId: 10, name: 'Benny', ownerUserId: 1, ownerUsername: 'anna' },
+          { playerId: 30, name: 'Danny', ownerUserId: 3, ownerUsername: 'cara' },
+        ],
+      },
     ]);
   });
 });
