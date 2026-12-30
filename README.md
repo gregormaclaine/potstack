@@ -66,3 +66,4 @@ The app runs at [http://localhost:3000](http://localhost:3000). Register an acco
 | `npm run build` | Production build |
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
+| `npm run test` | Run the tests once |
