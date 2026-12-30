@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { captureEvent } from "@/lib/posthog";
-import { recordBackfillShareAnswer } from "@/lib/recordBackfillShareAnswer";
+import {
+  recordBackfillShareAnswer,
+  type RecordBackfillShareAnswerResult,
+} from "@/lib/recordBackfillShareAnswer";
 import { loadBackfillShareReview } from "@/lib/loadBackfillShareReview";
 import type { BackfillShareSelection } from "@/lib/backfillShare";
 
@@ -12,6 +15,24 @@ function parseSelection(body: unknown): BackfillShareSelection | null {
   if (accept === "all") return "all";
   if (Array.isArray(accept) && accept.every((id): id is number => Number.isInteger(id))) return accept;
   return null;
+}
+
+/** The response for a Backfill Share its user cannot review or answer. */
+function failureResponse(reason: Extract<RecordBackfillShareAnswerResult, { ok: false }>["reason"]) {
+  switch (reason) {
+    case "not_found":
+      return NextResponse.json({ error: "Backfill Share not found" }, { status: 404 });
+    case "not_recipient":
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    case "already_answered":
+      return NextResponse.json({ error: "This Backfill Share has already been answered" }, { status: 409 });
+    // A Session in it kept changing while it was being answered.
+    case "conflict":
+      return NextResponse.json(
+        { error: "These sessions changed while you were answering. Try again." },
+        { status: 409 },
+      );
+  }
 }
 
 /**
@@ -32,16 +53,7 @@ export async function GET(
   const { id } = await params;
   const result = await loadBackfillShareReview(Number(id), userId);
 
-  if (!result.ok) {
-    switch (result.reason) {
-      case "not_found":
-        return NextResponse.json({ error: "Backfill Share not found" }, { status: 404 });
-      case "not_recipient":
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      case "already_answered":
-        return NextResponse.json({ error: "This Backfill Share has already been answered" }, { status: 409 });
-    }
-  }
+  if (!result.ok) return failureResponse(result.reason);
 
   return NextResponse.json({ sessions: result.rows });
 }
@@ -75,21 +87,7 @@ export async function PATCH(
 
   const result = await recordBackfillShareAnswer({ backfillShareId, userId, selection });
 
-  if (!result.ok) {
-    switch (result.reason) {
-      case "not_found":
-        return NextResponse.json({ error: "Backfill Share not found" }, { status: 404 });
-      case "not_recipient":
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      case "already_answered":
-        return NextResponse.json({ error: "This Backfill Share has already been answered" }, { status: 409 });
-      case "conflict":
-        return NextResponse.json(
-          { error: "These sessions changed while you were answering. Try again." },
-          { status: 409 },
-        );
-    }
-  }
+  if (!result.ok) return failureResponse(result.reason);
 
   const { acceptedCount, declinedCount, totalCount } = result;
 

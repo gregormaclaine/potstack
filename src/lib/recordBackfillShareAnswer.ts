@@ -5,15 +5,17 @@ import {
 } from "@/lib/createNotification";
 import { computeAndSaveBreakdownStats } from "@/lib/computeBreakdownStats";
 import { retryOnConstraintConflict } from "@/lib/constraintConflict";
+import { answerBackfillShare, type BackfillShareSelection } from "@/lib/backfillShare";
 import {
-  answerBackfillShare,
-  canAnswerBackfillShare,
-  type BackfillShareSelection,
-} from "@/lib/backfillShare";
+  findAnswerableBackfillShare,
+  readPendingBackfillShareInvites,
+  type BackfillShareAccessFailure,
+} from "@/lib/pendingBackfillShare";
 
 export type RecordBackfillShareAnswerResult =
   | { ok: true; acceptedCount: number; declinedCount: number; totalCount: number }
-  | { ok: false; reason: "not_found" | "not_recipient" | "already_answered" | "conflict" };
+  | BackfillShareAccessFailure
+  | { ok: false; reason: "conflict" };
 
 interface RecordBackfillShareAnswerArgs {
   backfillShareId: number;
@@ -35,23 +37,9 @@ export async function recordBackfillShareAnswer({
   userId,
   selection,
 }: RecordBackfillShareAnswerArgs): Promise<RecordBackfillShareAnswerResult> {
-  const backfillShare = await prisma.backfillShare.findUnique({
-    where: { id: backfillShareId },
-    select: {
-      status: true,
-      senderId: true,
-      recipientId: true,
-      sender: { select: { username: true } },
-      recipient: { select: { username: true } },
-    },
-  });
-  if (!backfillShare) return { ok: false, reason: "not_found" };
-
-  const allowed = canAnswerBackfillShare(
-    { status: backfillShare.status, recipientUserId: backfillShare.recipientId },
-    userId,
-  );
-  if (!allowed.ok) return allowed;
+  const found = await findAnswerableBackfillShare(backfillShareId, userId);
+  if (!found.ok) return found;
+  const { backfillShare } = found;
 
   // A Session deleted while this runs takes its Session Invite along and fails the Shared
   // Session written for it on a foreign key. The whole answer is then rolled back and run
@@ -66,27 +54,16 @@ export async function recordBackfillShareAnswer({
       });
       if (claimed.count === 0) return null;
 
-      // A Session deleted by its owner took its Session Invite with it, so it is not here.
-      const pendingInvites = await tx.sessionInvite.findMany({
-        where: { backfillShareId, status: "PENDING" },
-        select: { id: true, sessionId: true, sessionPlayerId: true, linkId: true },
-      });
-      // Sessions that cannot become a Shared Session here: the recipient already has them, or
-      // the entry already is someone's Shared Session (each entry can be only one).
-      const alreadyShared = await tx.acceptedSession.findMany({
-        where: {
-        OR: [
-          { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
-          { sessionPlayerId: { in: pendingInvites.map((invite) => invite.sessionPlayerId) } },
-        ],
-      },
-        select: { sessionId: true },
-      });
+      const { pendingInvites, alreadySharedSessionIds } = await readPendingBackfillShareInvites(
+        backfillShareId,
+        userId,
+        tx,
+      );
 
       const { accepted, declined, summary } = answerBackfillShare(
         pendingInvites.map((invite) => ({ ...invite, inviteId: invite.id })),
         selection,
-        alreadyShared.map((shared) => shared.sessionId),
+        alreadySharedSessionIds,
       );
 
       if (accepted.length > 0) {
