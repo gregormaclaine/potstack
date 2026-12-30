@@ -4,6 +4,7 @@ import {
   eligibleBackfillShareCounts,
   eligibleForBackfillShare,
   type BackfillShareEntry,
+  type SessionInviteStatus,
 } from "@/lib/backfillShare";
 
 /**
@@ -35,7 +36,8 @@ async function readBackfillEntries(
     playerId: entry.playerId,
     buyIn: entry.buyIn,
     cashOut: entry.cashOut,
-    inviteStatus: entry.invite?.status ?? null,
+    // The column is a plain string that only ever holds a Session Invite status.
+    inviteStatus: entry.invite ? (entry.invite.status as SessionInviteStatus) : null,
     hasSharedSession: entry.acceptedSession !== null,
   }));
 }

@@ -18,7 +18,6 @@ import {
   backfillShareNeedsReview,
   describeAcceptedOfBackfillShare,
   type BackfillShareReviewRow,
-  type BackfillShareReviewSession,
   type BackfillShareSelection,
 } from "@/lib/backfillShare";
 import type {
@@ -379,7 +378,7 @@ function LinkRequestReceivedCard({
 // ── BackfillShareReceivedCard ─────────────────────────────────────────────────
 
 /** A row of a Backfill Share's review list as the API sends it, its date an ISO string. */
-type BackfillShareReviewRowJson = Omit<BackfillShareReviewRow<BackfillShareReviewSession>, "date"> & {
+type BackfillShareReviewRowJson = Omit<BackfillShareReviewRow, "date"> & {
   date: string;
 };
 

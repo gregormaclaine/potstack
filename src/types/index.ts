@@ -1,3 +1,5 @@
+import type { BackfillShareStatus, SessionInviteStatus } from '@/lib/backfillShare';
+
 export interface PlayerGroup {
   id: number;
   name: string;
@@ -322,9 +324,9 @@ export interface NotificationRow {
   backfillShareId: number | null;
   // Live FK status — null means the record was deleted
   link: { status: string } | null;
-  invite: { status: string } | null;
+  invite: { status: SessionInviteStatus } | null;
   /** `sessionCount` is how many Sessions the Backfill Share still holds. */
-  backfillShare: { status: string; sessionCount: number } | null;
+  backfillShare: { status: BackfillShareStatus; sessionCount: number } | null;
 }
 
 export interface PokerEvent {

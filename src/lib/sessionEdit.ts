@@ -39,7 +39,7 @@ export interface SessionEditPlan {
   sharePlayerIds: number[];
 }
 
-export function resultOf(player: SubmittedPlayer): PlayerResult {
+function resultOf(player: SubmittedPlayer): PlayerResult {
   const buyIn = player.buyIn ?? null;
   const cashOut = player.cashOut ?? null;
   return { buyIn, cashOut, profit: buyIn != null && cashOut != null ? cashOut - buyIn : null };

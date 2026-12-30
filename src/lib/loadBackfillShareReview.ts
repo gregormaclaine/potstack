@@ -2,7 +2,6 @@ import { prisma } from "@/lib/prisma";
 import {
   backfillShareReviewList,
   type BackfillShareReviewRow,
-  type BackfillShareReviewSession,
 } from "@/lib/backfillShare";
 import {
   findAnswerableBackfillShare,
@@ -11,7 +10,7 @@ import {
 } from "@/lib/pendingBackfillShare";
 
 export type LoadBackfillShareReviewResult =
-  | { ok: true; rows: BackfillShareReviewRow<BackfillShareReviewSession>[] }
+  | { ok: true; rows: BackfillShareReviewRow[] }
   | BackfillShareAccessFailure;
 
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -51,7 +51,7 @@ describe('eligibleForBackfillShare', () => {
     expect(eligibleForBackfillShare([brokeEven])).toEqual([brokeEven]);
   });
 
-  it.each(['PENDING', 'ACCEPTED', 'REJECTED'])(
+  it.each(['PENDING', 'ACCEPTED', 'REJECTED'] as const)(
     'leaves out an entry that already has a %s Session Invite',
     inviteStatus => {
       const alreadyShared = entry(1, { inviteStatus });
@@ -386,7 +386,7 @@ describe('backfillShareNeedsReview', () => {
 
 describe('canAnswerBackfillShare', () => {
   const ALEX = 2;
-  const pendingShare = { status: 'PENDING', recipientUserId: ALEX };
+  const pendingShare = { status: 'PENDING' as const, recipientUserId: ALEX };
 
   it('lets the recipient answer a pending Backfill Share', () => {
     expect(canAnswerBackfillShare(pendingShare, ALEX)).toEqual({ ok: true });

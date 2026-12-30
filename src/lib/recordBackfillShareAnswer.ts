@@ -61,23 +61,26 @@ export async function recordBackfillShareAnswer({
       );
 
       const { accepted, declined, summary } = answerBackfillShare(
-        pendingInvites.map((invite) => ({ ...invite, inviteId: invite.id })),
+        pendingInvites.map((invite) => ({ inviteId: invite.id, sessionId: invite.sessionId })),
         selection,
         alreadySharedSessionIds,
       );
 
       if (accepted.length > 0) {
+        const acceptedIds = new Set(accepted.map((invite) => invite.inviteId));
         await tx.acceptedSession.createMany({
-          data: accepted.map((invite) => ({
-            userId,
-            sessionId: invite.sessionId,
-            inviteId: invite.inviteId,
-            sessionPlayerId: invite.sessionPlayerId,
-            linkId: invite.linkId,
-          })),
+          data: pendingInvites
+            .filter((invite) => acceptedIds.has(invite.id))
+            .map((invite) => ({
+              userId,
+              sessionId: invite.sessionId,
+              inviteId: invite.id,
+              sessionPlayerId: invite.sessionPlayerId,
+              linkId: invite.linkId,
+            })),
         });
         await tx.sessionInvite.updateMany({
-          where: { id: { in: accepted.map((invite) => invite.inviteId) } },
+          where: { id: { in: [...acceptedIds] } },
           data: { status: "ACCEPTED" },
         });
       }

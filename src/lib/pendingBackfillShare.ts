@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { canAnswerBackfillShare } from "@/lib/backfillShare";
+import { canAnswerBackfillShare, type BackfillShareStatus } from "@/lib/backfillShare";
 
 /** Why a user cannot review or answer a Backfill Share. */
 export interface BackfillShareAccessFailure {
@@ -30,7 +30,8 @@ export async function findAnswerableBackfillShare(backfillShareId: number, userI
   }
 
   const allowed = canAnswerBackfillShare(
-    { status: backfillShare.status, recipientUserId: backfillShare.recipientId },
+    // The column is a plain string that only ever holds a Backfill Share status.
+    { status: backfillShare.status as BackfillShareStatus, recipientUserId: backfillShare.recipientId },
     userId,
   );
   if (!allowed.ok) {
