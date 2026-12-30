@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import { USERNAME_FIELD_PROPS } from "@/lib/usernameField";
 import type { PlayerLinkSummary } from "@/types";
 
 interface LinkPlayerModalProps {
@@ -202,9 +203,7 @@ export default function LinkPlayerModal({
               onKeyDown={(e) => { if (e.key === "Enter" && searchResult) sendRequest(); }}
               autoFocus
               autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
+              {...USERNAME_FIELD_PROPS}
               enterKeyHint="send"
             />
             {searching && <p className="text-xs text-zinc-500">Searching…</p>}

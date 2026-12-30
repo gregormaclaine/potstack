@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import { USERNAME_FIELD_PROPS } from "@/lib/usernameField";
 import type { PlayerWithStats, PlayerLinkSummary } from "@/types";
 
 interface Props {
@@ -149,9 +150,7 @@ export default function AddLinkedPlayerModal({ onClose, onAdded }: Props) {
                   }
                 }}
                 autoFocus
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
+                {...USERNAME_FIELD_PROPS}
                 className="flex-1"
               />
               {selectedUser && (
