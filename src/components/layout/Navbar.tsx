@@ -3,10 +3,11 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { clsx } from "clsx";
 import InviteBadge from "@/components/layout/InviteBadge";
 import UserAvatar from "@/components/ui/UserAvatar";
+import { signOutDevice } from "@/lib/signOutDevice";
 
 const links = [
   { href: "/dashboard", label: "Dashboard" },
@@ -136,7 +137,7 @@ export default function Navbar() {
                     <InviteBadge />
                   </Link>
                   <button
-                    onClick={() => signOut({ callbackUrl: "/" })}
+                    onClick={() => signOutDevice()}
                     className="w-full px-4 py-2 text-left text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                   >
                     Sign out
@@ -256,7 +257,7 @@ export default function Navbar() {
                 <InviteBadge />
               </Link>
               <button
-                onClick={() => signOut({ callbackUrl: "/" })}
+                onClick={() => signOutDevice()}
                 className="w-full rounded-md px-3 py-2 text-left text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-800/60 hover:text-zinc-200"
               >
                 Sign out
