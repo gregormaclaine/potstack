@@ -16,7 +16,7 @@ export default function TopBar() {
   const parentSection = SECTIONS.find(({ href }) => href === parent);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 pt-safe backdrop-blur-sm sm:hidden">
+    <header data-viewport-edge="top" className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 pt-safe backdrop-blur-sm sm:hidden">
       <div className="flex h-14 items-center px-safe-4">
         {parentSection && (
           <Link
