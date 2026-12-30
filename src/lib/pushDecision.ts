@@ -1,4 +1,4 @@
-import { describeAcceptedOfBackfillShare } from '@/lib/backfillShare';
+import { countPastSessions, describeAcceptedOfBackfillShare } from '@/lib/backfillShare';
 import { formatDate } from '@/lib/formatters';
 import type { NotificationData } from '@/types';
 
@@ -84,8 +84,4 @@ export function decidePush({
 /** Session dates are stored as midnight UTC, so drop the time to keep the day right in any server timezone. */
 function formatSessionDay(isoDate: string): string {
   return formatDate(isoDate.slice(0, 10), 'd MMM');
-}
-
-function countPastSessions(count: number): string {
-  return `${count} past ${count === 1 ? 'session' : 'sessions'}`;
 }

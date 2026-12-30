@@ -6,6 +6,7 @@ import {
   deleteSessionInviteReceivedNotification,
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
+import { isConstraintConflict } from "@/lib/constraintConflict";
 
 export async function GET(
   _request: NextRequest,
@@ -148,17 +149,49 @@ export async function PATCH(
     return NextResponse.json({ success: true });
   }
 
-  // ── Accept: create an AcceptedSession reference (no data duplication) ────────
-  const accepted = await prisma.$transaction(async (tx) => {
-    const record = await tx.acceptedSession.create({
-      data: { userId, sessionId: invite.sessionId, inviteId: Number(id), sessionPlayerId: invite.sessionPlayerId, linkId: invite.linkId },
-    });
-    await tx.sessionInvite.update({
-      where: { id: Number(id) },
-      data: { status: "ACCEPTED" },
-    });
-    return record;
+  // A Shared Session outlives its Player Link, so the invitee can already have this Session,
+  // or the entry can already be someone's Shared Session, from before a link was deleted.
+  const alreadyShared = await prisma.acceptedSession.findFirst({
+    where: {
+      OR: [{ userId, sessionId: invite.sessionId }, { sessionPlayerId: invite.sessionPlayerId }],
+    },
+    select: { userId: true },
   });
+  if (alreadyShared) {
+    return NextResponse.json(
+      {
+        error:
+          alreadyShared.userId === userId
+            ? "This session is already in your sessions"
+            : "This session has already been accepted through another link",
+      },
+      { status: 409 },
+    );
+  }
+
+  // ── Accept: create an AcceptedSession reference (no data duplication) ────────
+  const accepted = await prisma
+    .$transaction(async (tx) => {
+      const record = await tx.acceptedSession.create({
+        data: { userId, sessionId: invite.sessionId, inviteId: Number(id), sessionPlayerId: invite.sessionPlayerId, linkId: invite.linkId },
+      });
+      await tx.sessionInvite.update({
+        where: { id: Number(id) },
+        data: { status: "ACCEPTED" },
+      });
+      return record;
+    })
+    .catch((error: unknown) => {
+      // Lost a race: the Session was accepted or deleted between the checks above and here.
+      if (isConstraintConflict(error)) return null;
+      throw error;
+    });
+  if (!accepted) {
+    return NextResponse.json(
+      { error: "This session changed while you were accepting it. Refresh and try again." },
+      { status: 409 },
+    );
+  }
 
   await Promise.all([
     deleteSessionInviteReceivedNotification(invite.id, userId),

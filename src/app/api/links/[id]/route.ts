@@ -7,7 +7,8 @@ import {
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
 import { backfillShareParties, backfillSharesOnLinkAccept } from "@/lib/backfillShare";
-import { createBackfillShare, findEligibleBackfillEntries } from "@/lib/createBackfillShare";
+import { createBackfillShare } from "@/lib/createBackfillShare";
+import { findEligibleBackfillEntries } from "@/lib/backfillShareEligibility";
 
 export async function GET(
   _request: NextRequest,
@@ -194,9 +195,18 @@ export async function PATCH(
   // each with its own Notification, Push and tracking event. The link is already
   // accepted, so one that fails is logged, not returned: its sender can still send it
   // from the accepted link.
-  for (const share of backfillSharesOnLinkAccept(link, body.backfillShare === true)) {
+  for (const { senderUserId, startedFrom } of backfillSharesOnLinkAccept(link, body.backfillShare === true)) {
     try {
-      await createBackfillShare({ linkId: link.id, ...share });
+      const created = await createBackfillShare({ linkId: link.id, senderUserId });
+      if (created.ok) {
+        // Tracked as the sender, who for the requester's choice is not the user accepting.
+        captureEvent(created.senderUsername, "backfill share created", {
+          link_id: link.id,
+          backfill_share_id: created.backfillShareId,
+          session_count: created.sessionCount,
+          started_from: startedFrom,
+        });
+      }
     } catch (error) {
       console.error(`Backfill Share on accepting link ${link.id} failed`, error);
     }

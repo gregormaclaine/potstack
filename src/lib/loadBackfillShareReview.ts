@@ -1,14 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import {
   backfillShareReviewList,
-  canAnswerBackfillShare,
   type BackfillShareReviewRow,
-  type BackfillShareReviewSession,
 } from "@/lib/backfillShare";
+import {
+  findAnswerableBackfillShare,
+  readPendingBackfillShareInvites,
+  type BackfillShareAccessFailure,
+} from "@/lib/pendingBackfillShare";
 
 export type LoadBackfillShareReviewResult =
-  | { ok: true; rows: BackfillShareReviewRow<BackfillShareReviewSession>[] }
-  | { ok: false; reason: "not_found" | "not_recipient" | "already_answered" };
+  | { ok: true; rows: BackfillShareReviewRow[] }
+  | BackfillShareAccessFailure;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -25,40 +28,13 @@ export async function loadBackfillShareReview(
   backfillShareId: number,
   userId: number,
 ): Promise<LoadBackfillShareReviewResult> {
-  const backfillShare = await prisma.backfillShare.findUnique({
-    where: { id: backfillShareId },
-    select: {
-      status: true,
-      recipientId: true,
-      link: { select: { ownerUserId: true, ownerPlayerId: true, linkedPlayerId: true } },
-    },
-  });
-  if (!backfillShare) return { ok: false, reason: "not_found" };
+  const found = await findAnswerableBackfillShare(backfillShareId, userId);
+  if (!found.ok) return found;
 
-  const allowed = canAnswerBackfillShare(
-    { status: backfillShare.status, recipientUserId: backfillShare.recipientId },
-    userId,
-  );
-  if (!allowed.ok) return allowed;
-
-  // A Session deleted by its owner took its Session Invite with it, so it is not here.
-  const pendingInvites = await prisma.sessionInvite.findMany({
-    where: { backfillShareId, status: "PENDING" },
-    select: {
-      id: true,
-      sessionId: true,
-      session: { select: { date: true, location: true } },
-      // The entry of the sender's Player standing for the recipient: the recipient's result.
-      sessionPlayer: { select: { buyIn: true, cashOut: true, profit: true } },
-    },
-  });
-  const alreadyShared = await prisma.acceptedSession.findMany({
-    where: { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
-    select: { sessionId: true },
-  });
+  const { pendingInvites, alreadySharedSessionIds } = await readPendingBackfillShareInvites(backfillShareId, userId);
 
   // The recipient's Player standing for the sender is their own side of the Player Link.
-  const { link } = backfillShare;
+  const { link } = found.backfillShare;
   const playerForSenderId = link.ownerUserId === userId ? link.ownerPlayerId : link.linkedPlayerId;
 
   // The recipient's Owned Sessions over the days the Backfill Share spans, to flag likely
@@ -86,7 +62,7 @@ export async function loadBackfillShareReview(
       cashOut: invite.sessionPlayer.cashOut,
       profit: invite.sessionPlayer.profit,
     })),
-    alreadyShared.map((shared) => shared.sessionId),
+    alreadySharedSessionIds,
     {
       playerForSenderId,
       ownedSessions: ownedSessions.map((owned) => ({

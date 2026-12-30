@@ -3,7 +3,8 @@ import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
 import NotificationsFeed from "@/components/invites/NotificationsFeed";
 import PushCard from "@/components/invites/PushCard";
-import { countEligibleBackfillEntriesByPlayer } from "@/lib/createBackfillShare";
+import { countEligibleBackfillEntriesByPlayer } from "@/lib/backfillShareEligibility";
+import type { BackfillShareStatus, SessionInviteStatus } from "@/lib/backfillShare";
 import type { NotificationRow, NotificationData, NotificationType } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function InvitesPage() {
       include: {
         link:   { select: { status: true } },
         invite: { select: { status: true } },
-        backfillShare: { select: { status: true } },
+        backfillShare: { select: { status: true, _count: { select: { sessionInvites: true } } } },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -59,8 +60,10 @@ export default async function InvitesPage() {
     inviteId:  n.inviteId,
     backfillShareId: n.backfillShareId,
     link:   n.link   ? { status: n.link.status }   : null,
-    invite: n.invite ? { status: n.invite.status } : null,
-    backfillShare: n.backfillShare ? { status: n.backfillShare.status } : null,
+    invite: n.invite ? { status: n.invite.status as SessionInviteStatus } : null,
+    backfillShare: n.backfillShare
+      ? { status: n.backfillShare.status as BackfillShareStatus, sessionCount: n.backfillShare._count.sessionInvites }
+      : null,
   }));
 
   return (

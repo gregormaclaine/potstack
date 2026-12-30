@@ -5,6 +5,12 @@
  * with a past timestamp and has nothing to do with a Backfill Share.
  */
 
+/** Where a Session Invite stands. The database column is a plain string. */
+export type SessionInviteStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+/** Where a Backfill Share stands: answered exactly once. The database column is a plain string. */
+export type BackfillShareStatus = 'PENDING' | 'ANSWERED';
+
 /** One of the linked Player's entries in one of the sender's Owned Sessions. */
 export interface BackfillShareEntry {
   sessionId: number;
@@ -12,13 +18,26 @@ export interface BackfillShareEntry {
   buyIn: number | null;
   cashOut: number | null;
   /** The status of the entry's Session Invite, or null if it never had one. */
-  inviteStatus: string | null;
+  inviteStatus: SessionInviteStatus | null;
+  /**
+   * Whether someone already has this entry as a Shared Session. A Shared Session outlives
+   * its Player Link while its Session Invite is deleted with the link, so an entry can
+   * have one with no Session Invite left.
+   */
+  hasSharedSession: boolean;
 }
 
-/** The entries a Backfill Share would Share right now. */
+/**
+ * The entries a Backfill Share would Share right now: the ones with a recorded result
+ * that were never Shared, so with no Session Invite and no Shared Session.
+ */
 export function eligibleForBackfillShare<T extends BackfillShareEntry>(entries: T[]): T[] {
   return entries.filter(
-    entry => entry.buyIn !== null && entry.cashOut !== null && entry.inviteStatus === null,
+    entry =>
+      entry.buyIn !== null &&
+      entry.cashOut !== null &&
+      entry.inviteStatus === null &&
+      !entry.hasSharedSession,
   );
 }
 
@@ -77,9 +96,9 @@ export interface BackfillShareInvite {
 /** The Session Invites the recipient chose to accept: all of them, or the ones named. */
 export type BackfillShareSelection = 'all' | number[];
 
-export interface BackfillShareAnswer<T extends BackfillShareInvite> {
-  accepted: T[];
-  declined: T[];
+export interface BackfillShareAnswer {
+  accepted: BackfillShareInvite[];
+  declined: BackfillShareInvite[];
   summary: { acceptedCount: number; totalCount: number };
 }
 
@@ -91,16 +110,16 @@ export interface BackfillShareAnswer<T extends BackfillShareInvite> {
  * A Session the recipient already has as a Shared Session (through another Player
  * Link) cannot become one twice, so it is declined whatever the selection says.
  */
-export function answerBackfillShare<T extends BackfillShareInvite>(
-  pendingInvites: T[],
+export function answerBackfillShare(
+  pendingInvites: BackfillShareInvite[],
   selection: BackfillShareSelection,
   alreadySharedSessionIds: Iterable<number> = [],
-): BackfillShareAnswer<T> {
+): BackfillShareAnswer {
   const selected = selection === 'all' ? null : new Set(selection);
   const alreadyShared = new Set(alreadySharedSessionIds);
 
-  const accepted: T[] = [];
-  const declined: T[] = [];
+  const accepted: BackfillShareInvite[] = [];
+  const declined: BackfillShareInvite[] = [];
   for (const invite of pendingInvites) {
     const isSelected = selected === null || selected.has(invite.inviteId);
     (isSelected && !alreadyShared.has(invite.sessionId) ? accepted : declined).push(invite);
@@ -124,7 +143,7 @@ export interface BackfillShareReviewSession extends BackfillShareInvite {
 }
 
 /** A row of a Backfill Share's review list. */
-export type BackfillShareReviewRow<T extends BackfillShareReviewSession> = T & {
+export type BackfillShareReviewRow = BackfillShareReviewSession & {
   /** Whether the row starts ticked, so that answering with the defaults accepts it. */
   ticked: boolean;
   /**
@@ -162,11 +181,11 @@ function dayOf(date: Date): string {
  * same date that includes their Player standing for the sender. Only Owned Sessions are
  * looked at: a Shared Session of the recipient's never flags anything.
  */
-export function backfillShareReviewList<T extends BackfillShareReviewSession>(
-  pendingInvites: T[],
+export function backfillShareReviewList(
+  pendingInvites: BackfillShareReviewSession[],
   alreadySharedSessionIds: Iterable<number> = [],
   recipient: BackfillShareRecipient = { playerForSenderId: null, ownedSessions: [] },
-): BackfillShareReviewRow<T>[] {
+): BackfillShareReviewRow[] {
   const alreadyShared = new Set(alreadySharedSessionIds);
   const { playerForSenderId } = recipient;
   const daysWithSender = new Set(
@@ -200,13 +219,22 @@ export function backfillShareNeedsReview(rows: { likelyDuplicate: boolean }[]): 
   return rows.some(row => row.likelyDuplicate);
 }
 
+/**
+ * Whether a Backfill Share no longer exists for its recipient: it was deleted with its
+ * Player Link, or it holds no Session any more because each one was deleted or lost the
+ * Player. There is then nothing to accept or decline.
+ */
+export function backfillShareIsGone(backfillShare: { sessionCount: number } | null): boolean {
+  return backfillShare === null || backfillShare.sessionCount === 0;
+}
+
 export type CanAnswerBackfillShare =
   | { ok: true }
   | { ok: false; reason: 'not_recipient' | 'already_answered' };
 
 /** Whether this user can answer this Backfill Share: only its recipient, and only once. */
 export function canAnswerBackfillShare(
-  backfillShare: { status: string; recipientUserId: number },
+  backfillShare: { status: BackfillShareStatus; recipientUserId: number },
   userId: number,
 ): CanAnswerBackfillShare {
   if (backfillShare.recipientUserId !== userId) return { ok: false, reason: 'not_recipient' };
@@ -214,12 +242,17 @@ export function canAnswerBackfillShare(
   return { ok: true };
 }
 
+/** How many Sessions a Backfill Share holds, as every screen and Push words it: "3 past sessions". */
+export function countPastSessions(count: number): string {
+  return `${count} past ${count === 1 ? 'session' : 'sessions'}`;
+}
+
 /**
  * How much of a Backfill Share was accepted, worded to follow "accepted": "9 of the 12
  * past sessions". Never mentions money, so it is safe in a Push.
  */
 export function describeAcceptedOfBackfillShare(acceptedCount: number, totalCount: number): string {
-  const sessions = `${totalCount} past ${totalCount === 1 ? 'session' : 'sessions'}`;
+  const sessions = countPastSessions(totalCount);
   if (acceptedCount === 0) return `none of the ${sessions}`;
   if (acceptedCount < totalCount) return `${acceptedCount} of the ${sessions}`;
   return totalCount === 1 ? `the ${sessions}` : `all ${sessions}`;

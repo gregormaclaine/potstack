@@ -55,7 +55,7 @@ To send a **Session Invite**.
 _Avoid_: Send, invite (as a verb)
 
 **Backfill Share**:
-To **Share**, in one go, every existing **Owned Session** in which a linked **Player** has a recorded result. The recipient receives it as a single thing to accept or decline.
+To **Share**, in one go, every existing **Owned Session** in which a linked **Player** has a recorded result and which was never Shared with them. The recipient receives it as a single thing and answers it once, accepting all of its **Sessions**, some of them, or none; the ones they do not accept are declined.
 _Avoid_: Bulk share, share all, sync
 
 **Player Equivalence**:

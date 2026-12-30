@@ -64,11 +64,12 @@ export async function POST(
     return NextResponse.json({ invite: { id: existing.id, status: existing.status } });
   }
 
-  // If a settled invite exists (ACCEPTED/REJECTED), reset it to PENDING for reshare
+  // If a settled invite exists (ACCEPTED/REJECTED), reset it to PENDING for reshare.
+  // Shared again on its own, it no longer belongs to the Backfill Share it may have come in.
   const invite = existing
     ? await prisma.sessionInvite.update({
         where: { id: existing.id },
-        data: { status: "PENDING" },
+        data: { status: "PENDING", backfillShareId: null },
       })
     : await prisma.sessionInvite.create({
         data: {

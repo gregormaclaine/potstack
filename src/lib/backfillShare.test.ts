@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   answerBackfillShare,
   backfillShareParties,
+  backfillShareIsGone,
   backfillShareNeedsReview,
   backfillShareReviewList,
   backfillSharesOnLinkAccept,
   canAnswerBackfillShare,
+  countPastSessions,
   eligibleBackfillShareCounts,
   eligibleForBackfillShare,
 } from '@/lib/backfillShare';
@@ -18,6 +20,7 @@ function entry(sessionPlayerId: number, overrides: Partial<Parameters<typeof eli
     buyIn: 50,
     cashOut: 80,
     inviteStatus: null,
+    hasSharedSession: false,
     ...overrides,
   };
 }
@@ -49,7 +52,7 @@ describe('eligibleForBackfillShare', () => {
     expect(eligibleForBackfillShare([brokeEven])).toEqual([brokeEven]);
   });
 
-  it.each(['PENDING', 'ACCEPTED', 'REJECTED'])(
+  it.each(['PENDING', 'ACCEPTED', 'REJECTED'] as const)(
     'leaves out an entry that already has a %s Session Invite',
     inviteStatus => {
       const alreadyShared = entry(1, { inviteStatus });
@@ -58,6 +61,13 @@ describe('eligibleForBackfillShare', () => {
       expect(eligibleForBackfillShare([alreadyShared, neverShared])).toEqual([neverShared]);
     },
   );
+
+  it('leaves out an entry that already has a Shared Session, whose Session Invite went with a deleted Player Link', () => {
+    const alreadyAccepted = entry(1, { hasSharedSession: true });
+    const neverShared = entry(2);
+
+    expect(eligibleForBackfillShare([alreadyAccepted, neverShared])).toEqual([neverShared]);
+  });
 
   it('finds nothing when the linked Player is in none of the Sessions', () => {
     expect(eligibleForBackfillShare([])).toEqual([]);
@@ -89,6 +99,7 @@ describe('eligibleBackfillShareCounts', () => {
       { ...entry(1), playerId: DANA },
       { ...entry(2, { buyIn: null, cashOut: null }), playerId: DANA },
       { ...entry(3, { inviteStatus: 'REJECTED' }), playerId: DANA },
+      { ...entry(4, { hasSharedSession: true }), playerId: DANA },
     ];
 
     expect(eligibleBackfillShareCounts(entries)).toEqual(new Map([[DANA, 1]]));
@@ -376,7 +387,7 @@ describe('backfillShareNeedsReview', () => {
 
 describe('canAnswerBackfillShare', () => {
   const ALEX = 2;
-  const pendingShare = { status: 'PENDING', recipientUserId: ALEX };
+  const pendingShare = { status: 'PENDING' as const, recipientUserId: ALEX };
 
   it('lets the recipient answer a pending Backfill Share', () => {
     expect(canAnswerBackfillShare(pendingShare, ALEX)).toEqual({ ok: true });
@@ -424,5 +435,30 @@ describe('backfillSharesOnLinkAccept', () => {
       { senderUserId: SAM, startedFrom: 'link_request' },
       { senderUserId: ALEX, startedFrom: 'link_accept' },
     ]);
+  });
+});
+
+describe('backfillShareIsGone', () => {
+  it('is gone once the Player Link it came through was deleted, which deletes it', () => {
+    expect(backfillShareIsGone(null)).toBe(true);
+  });
+
+  it('is gone when every Session in it was deleted or lost the Player, leaving nothing to answer', () => {
+    expect(backfillShareIsGone({ sessionCount: 0 })).toBe(true);
+  });
+
+  it('is still there while it holds a Session', () => {
+    expect(backfillShareIsGone({ sessionCount: 1 })).toBe(false);
+  });
+});
+
+describe('countPastSessions', () => {
+  it.each([
+    [1, '1 past session'],
+    [2, '2 past sessions'],
+    [12, '12 past sessions'],
+    [0, '0 past sessions'],
+  ])('words %i as "%s"', (count, wording) => {
+    expect(countPastSessions(count)).toBe(wording);
   });
 });
