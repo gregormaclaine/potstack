@@ -147,10 +147,10 @@ export default async function RootPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="min-h-dvh bg-zinc-950 text-zinc-100">
       {/* ── Navbar ── */}
-      <header className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+      <header className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 pt-safe backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-safe-4 py-3">
           <span className="text-lg font-bold tracking-tight text-emerald-400">
             PotStack
           </span>
@@ -172,7 +172,7 @@ export default async function RootPage() {
       </header>
 
       {/* ── Hero ── */}
-      <section className="pt-32 pb-16 px-4 text-center">
+      <section className="pt-safe-32 pb-16 px-safe-4 text-center">
         <div className="mx-auto max-w-2xl">
           <h1 className="text-5xl font-extrabold tracking-tight text-zinc-50">
             The tracker built for{" "}
@@ -195,7 +195,7 @@ export default async function RootPage() {
       </section>
 
       {/* ── Dashboard preview ── */}
-      <section className="px-4 pb-20">
+      <section className="px-safe-4 pb-20">
         <div className="mx-auto max-w-6xl">
           <div className="mb-6 text-center">
             <h2 className="text-2xl font-bold text-zinc-100">
@@ -262,7 +262,7 @@ export default async function RootPage() {
       </section>
 
 {/* ── Footer ── */}
-      <footer className="border-t border-zinc-800/60 px-4 py-6 text-center text-xs text-zinc-600">
+      <footer className="border-t border-zinc-800/60 px-safe-4 pt-6 pb-safe-6 text-center text-xs text-zinc-600">
         © {new Date().getFullYear()} PotStack
       </footer>
     </div>
