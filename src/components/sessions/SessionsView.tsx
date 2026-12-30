@@ -329,7 +329,7 @@ export default function SessionsView({ criteria, result, initialEvents }: Sessio
   return (
     <>
       {header}
-      <SessionFilters {...filters} />
+      <SessionFilters {...filters} events={events} />
       <p className="mb-3 text-sm text-zinc-500">
         {isFiltered && `${matchCount} of `}
         {totalCount} session{totalCount !== 1 ? "s" : ""}

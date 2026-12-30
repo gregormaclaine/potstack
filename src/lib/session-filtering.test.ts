@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hasActiveFilters, listSessions, parseSessionCriteria, sessionsHref } from '@/lib/session-filtering';
-import type { UnifiedSession } from '@/types';
+import {
+  hasActiveFilters,
+  listSessions,
+  parseSessionCriteria,
+  sessionsHref,
+  type SessionCriteria,
+} from '@/lib/session-filtering';
+import type { PokerEvent, UnifiedSession } from '@/types';
 
 function makeSession(overrides: Partial<UnifiedSession> & { id: number }): UnifiedSession {
   return {
@@ -15,6 +21,18 @@ function makeSession(overrides: Partial<UnifiedSession> & { id: number }): Unifi
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     players: [],
+    ...overrides,
+  };
+}
+
+function makeEvent(overrides: Partial<PokerEvent> & { id: number }): PokerEvent {
+  return {
+    name: `Event ${overrides.id}`,
+    startDate: '2026-03-10T00:00:00.000Z',
+    endDate: '2026-03-14T00:00:00.000Z',
+    color: 'emerald',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
   };
 }
@@ -151,6 +169,68 @@ describe('free-text search', () => {
   });
 });
 
+describe('Event filter', () => {
+  const vegas = makeEvent({ id: 7 });
+  const other = makeEvent({ id: 8, startDate: '2026-01-01T00:00:00.000Z', endDate: '2026-12-31T00:00:00.000Z' });
+
+  it('keeps Owned and Shared Sessions dated within the Event, first and last days included', () => {
+    const sessions = [
+      makeSession({ id: 1, date: '2026-03-15T00:00:00.000Z' }),
+      makeSession({ id: 2, date: '2026-03-14T00:00:00.000Z' }),
+      makeSession({ id: 3, date: '2026-03-12T00:00:00.000Z', source: 'accepted' }),
+      makeSession({ id: 4, date: '2026-03-10T00:00:00.000Z', source: 'accepted' }),
+      makeSession({ id: 5, date: '2026-03-09T00:00:00.000Z' }),
+    ];
+
+    const result = listSessions(sessions, { page: 1, eventId: 7 }, [other, vegas]);
+
+    expect(result.sessions.map(s => s.id)).toEqual([2, 3, 4]);
+  });
+});
+
+describe('date range filter', () => {
+  const sessions = [
+    makeSession({ id: 1, date: '2026-03-14T00:00:00.000Z', notes: 'Dodgy dealer' }),
+    makeSession({ id: 2, date: '2026-03-13T00:00:00.000Z', source: 'accepted', notes: 'Dodgy dealer' }),
+    makeSession({ id: 3, date: '2026-03-12T00:00:00.000Z', notes: 'Quiet night' }),
+    makeSession({ id: 4, date: '2026-03-11T00:00:00.000Z', notes: 'Dodgy dealer' }),
+  ];
+  const idsFor = (filters: Partial<SessionCriteria>, events: PokerEvent[] = []) =>
+    listSessions(sessions, { page: 1, ...filters }, events).sessions.map(s => s.id);
+
+  it('keeps sessions on or after a start date alone', () => {
+    expect(idsFor({ from: '2026-03-13' })).toEqual([1, 2]);
+  });
+
+  it('keeps sessions on or before an end date alone', () => {
+    expect(idsFor({ to: '2026-03-12' })).toEqual([3, 4]);
+  });
+
+  it('keeps sessions between both dates, including a range of one day', () => {
+    expect(idsFor({ from: '2026-03-12', to: '2026-03-13' })).toEqual([2, 3]);
+    expect(idsFor({ from: '2026-03-12', to: '2026-03-12' })).toEqual([3]);
+  });
+
+  it('matches nothing when the start date is after the end date', () => {
+    expect(idsFor({ from: '2026-03-14', to: '2026-03-11' })).toEqual([]);
+  });
+
+  it('narrows an Event to the overlap, whichever of the two starts first', () => {
+    const event = makeEvent({ id: 7, startDate: '2026-03-12T00:00:00.000Z', endDate: '2026-03-13T00:00:00.000Z' });
+
+    expect(idsFor({ eventId: 7, from: '2026-03-13', to: '2026-03-31' }, [event])).toEqual([2]);
+    expect(idsFor({ eventId: 7, from: '2026-03-01', to: '2026-03-12' }, [event])).toEqual([3]);
+    expect(idsFor({ eventId: 7, from: '2026-03-14' }, [event])).toEqual([]);
+  });
+
+  it('combines with an Event and free text as AND', () => {
+    const event = makeEvent({ id: 7, startDate: '2026-03-11T00:00:00.000Z', endDate: '2026-03-13T00:00:00.000Z' });
+
+    expect(idsFor({ text: 'dodgy', eventId: 7 }, [event])).toEqual([2, 4]);
+    expect(idsFor({ text: 'dodgy', eventId: 7, from: '2026-03-12' }, [event])).toEqual([2]);
+  });
+});
+
 describe('summary', () => {
   it('covers every match, not just the page shown, alongside the full total', () => {
     const sessions = Array.from({ length: 50 }, (_, i) =>
@@ -189,6 +269,52 @@ describe('search text in the query parameters', () => {
   });
 });
 
+describe('Event in the query parameters', () => {
+  const events = [makeEvent({ id: 7 }), makeEvent({ id: 8 })];
+
+  it('reads the id of a known Event, using the first value when repeated', () => {
+    expect(parseSessionCriteria({ event: '7' }, { events }).eventId).toBe(7);
+    expect(parseSessionCriteria({ event: ['8', '7'] }, { events }).eventId).toBe(8);
+  });
+
+  it.each([[undefined], [''], [[]], ['99'], ['abc'], ['-7'], ['7.0'], ['7,8']])(
+    'is no filter when the parameter is %j',
+    event => {
+      expect(hasActiveFilters(parseSessionCriteria({ event }, { events }))).toBe(false);
+    },
+  );
+});
+
+describe('date range in the query parameters', () => {
+  it('reads either date alone or both, using the first value when repeated', () => {
+    expect(parseSessionCriteria({ from: '2026-03-01' })).toEqual({ page: 1, from: '2026-03-01' });
+    expect(parseSessionCriteria({ to: '2028-02-29' })).toEqual({ page: 1, to: '2028-02-29' });
+    expect(parseSessionCriteria({ from: ['2026-03-01', '2026-04-01'], to: '2026-03-31' })).toEqual({
+      page: 1,
+      from: '2026-03-01',
+      to: '2026-03-31',
+    });
+  });
+
+  it.each([
+    [undefined],
+    [''],
+    [[]],
+    ['yesterday'],
+    ['2026-3-1'],
+    ['01/03/2026'],
+    ['2026-13-01'],
+    ['2026-02-30'],
+    ['2026-03-01T00:00:00.000Z'],
+  ])('is no filter when a date is %j', date => {
+    expect(hasActiveFilters(parseSessionCriteria({ from: date, to: date }))).toBe(false);
+  });
+
+  it('keeps the valid date when the other is malformed', () => {
+    expect(parseSessionCriteria({ from: 'nope', to: '2026-03-31' })).toEqual({ page: 1, to: '2026-03-31' });
+  });
+});
+
 describe('sessions page URL', () => {
   /** What Next.js would hand the page for a given URL. */
   const paramsOf = (href: string) => Object.fromEntries(new URL(href, 'http://localhost').searchParams);
@@ -202,12 +328,18 @@ describe('sessions page URL', () => {
     expect(sessionsHref({ page: 2, text: 'vic' })).toBe('/sessions?q=vic&page=2');
   });
 
-  it.each([{ page: 1 }, { page: 4 }, { page: 3, text: 'Tom & Sarah + 50% #1 café?' }])(
-    'reads back to the same criteria: %j',
-    criteria => {
-      expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)))).toEqual(criteria);
-    },
-  );
+  it.each<SessionCriteria>([
+    { page: 1 },
+    { page: 4 },
+    { page: 3, text: 'Tom & Sarah + 50% #1 café?' },
+    { page: 1, eventId: 7 },
+    { page: 1, from: '2026-03-01' },
+    { page: 2, text: 'vic', eventId: 7, from: '2026-03-01', to: '2026-03-31' },
+  ])('reads back to the same criteria: %j', criteria => {
+    const known = { events: [makeEvent({ id: 7 })] };
+
+    expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)), known)).toEqual(criteria);
+  });
 });
 
 describe('whether any filter is active', () => {

@@ -13,8 +13,13 @@ export default function SessionsLoading() {
         </div>
       </div>
 
-      {/* Search box and summary line */}
-      <Skeleton className="mb-4 h-9 w-full" />
+      {/* Search box, filter controls and summary line */}
+      <Skeleton className="mb-3 h-9 w-full" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-44" />
+        <Skeleton className="h-8 w-40" />
+      </div>
       <Skeleton className="mb-3 h-5 w-32" />
 
       {/* Table */}
