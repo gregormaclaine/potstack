@@ -40,6 +40,24 @@ _Avoid_: Session group
 **Ungrouped**:
 The state of a **Player** with no **Player Group**, and of a **Session** in which more than half of the **Players** have none.
 
+### Linking and sharing
+
+**Player Link**:
+A connection between one of the user's **Players** and another user's account, requested by one side and accepted by the other. Once accepted it runs both ways: each user has a **Player** standing for the other.
+_Avoid_: Friend, connection, linked account
+
+**Session Invite**:
+An offer of one **Owned Session** to the user behind a **Player Link**, which they accept or decline. Accepting it gives them a **Shared Session**.
+_Avoid_: Share (as a noun), request
+
+**Share**:
+To send a **Session Invite**.
+_Avoid_: Send, invite (as a verb)
+
+**Backfill Share**:
+To **Share**, in one go, every existing **Owned Session** in which a linked **Player** has a recorded result. The recipient receives it as a single thing to accept or decline.
+_Avoid_: Bulk share, share all, sync
+
 ### Notifications
 
 **Notification**:
