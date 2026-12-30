@@ -27,7 +27,8 @@ interface RecordBackfillShareAnswerArgs {
  * Answers a pending Backfill Share, once: the selected Session Invites become Shared
  * Sessions exactly as accepting each alone would, the rest are declined, all in one
  * transaction. Then the recipient's breakdown stats are recomputed once, and each side
- * gets a single Notification for the whole answer in place of one per Session.
+ * gets a single Notification for the whole answer in place of one per Session. A Backfill
+ * Share with no Session left in it is closed without telling anyone.
  */
 export async function recordBackfillShareAnswer({
   backfillShareId,
@@ -118,6 +119,11 @@ export async function recordBackfillShareAnswer({
   if (!summary) return { ok: false, reason: "already_answered" };
 
   const { acceptedCount, totalCount } = summary;
+
+  // Every Session in it was deleted or lost the Player before the answer: it is closed, but
+  // nothing was accepted or declined, so there is nothing to tell the sender. The recipient's
+  // Notification stays, and reads as a Backfill Share that no longer exists.
+  if (totalCount === 0) return { ok: true, acceptedCount: 0, declinedCount: 0, totalCount: 0 };
 
   // Awaited, so the stats already hold the new Shared Sessions when the recipient next looks.
   if (acceptedCount > 0) await computeAndSaveBreakdownStats(userId);

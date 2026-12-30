@@ -323,7 +323,8 @@ export interface NotificationRow {
   // Live FK status — null means the record was deleted
   link: { status: string } | null;
   invite: { status: string } | null;
-  backfillShare: { status: string } | null;
+  /** `sessionCount` is how many Sessions the Backfill Share still holds. */
+  backfillShare: { status: string; sessionCount: number } | null;
 }
 
 export interface PokerEvent {

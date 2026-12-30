@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   answerBackfillShare,
   backfillShareParties,
+  backfillShareIsGone,
   backfillShareNeedsReview,
   backfillShareReviewList,
   backfillSharesOnLinkAccept,
@@ -433,5 +434,19 @@ describe('backfillSharesOnLinkAccept', () => {
       { senderUserId: SAM, startedFrom: 'link_request' },
       { senderUserId: ALEX, startedFrom: 'link_accept' },
     ]);
+  });
+});
+
+describe('backfillShareIsGone', () => {
+  it('is gone once the Player Link it came through was deleted, which deletes it', () => {
+    expect(backfillShareIsGone(null)).toBe(true);
+  });
+
+  it('is gone when every Session in it was deleted or lost the Player, leaving nothing to answer', () => {
+    expect(backfillShareIsGone({ sessionCount: 0 })).toBe(true);
+  });
+
+  it('is still there while it holds a Session', () => {
+    expect(backfillShareIsGone({ sessionCount: 1 })).toBe(false);
   });
 });

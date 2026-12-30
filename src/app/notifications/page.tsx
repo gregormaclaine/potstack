@@ -18,7 +18,7 @@ export default async function InvitesPage() {
       include: {
         link:   { select: { status: true } },
         invite: { select: { status: true } },
-        backfillShare: { select: { status: true } },
+        backfillShare: { select: { status: true, _count: { select: { sessionInvites: true } } } },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -60,7 +60,9 @@ export default async function InvitesPage() {
     backfillShareId: n.backfillShareId,
     link:   n.link   ? { status: n.link.status }   : null,
     invite: n.invite ? { status: n.invite.status } : null,
-    backfillShare: n.backfillShare ? { status: n.backfillShare.status } : null,
+    backfillShare: n.backfillShare
+      ? { status: n.backfillShare.status, sessionCount: n.backfillShare._count.sessionInvites }
+      : null,
   }));
 
   return (

@@ -213,6 +213,15 @@ export function backfillShareNeedsReview(rows: { likelyDuplicate: boolean }[]): 
   return rows.some(row => row.likelyDuplicate);
 }
 
+/**
+ * Whether a Backfill Share no longer exists for its recipient: it was deleted with its
+ * Player Link, or it holds no Session any more because each one was deleted or lost the
+ * Player. There is then nothing to accept or decline.
+ */
+export function backfillShareIsGone(backfillShare: { sessionCount: number } | null): boolean {
+  return backfillShare === null || backfillShare.sessionCount === 0;
+}
+
 export type CanAnswerBackfillShare =
   | { ok: true }
   | { ok: false; reason: 'not_recipient' | 'already_answered' };

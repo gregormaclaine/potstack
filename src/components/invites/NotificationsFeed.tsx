@@ -14,6 +14,7 @@ import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
 import { loadUnreadCount } from "@/lib/unreadCount";
 import {
+  backfillShareIsGone,
   backfillShareNeedsReview,
   describeAcceptedOfBackfillShare,
   type BackfillShareReviewRow,
@@ -402,9 +403,19 @@ function BackfillShareReceivedCard({
   const [reviewError, setReviewError] = useState("");
   const [ticked, setTicked] = useState<Set<number>>(new Set());
 
-  // Deleting the Player Link deletes its Backfill Shares, leaving this Notification behind.
-  const exists = notif.backfillShare !== null;
-  const pending = notif.backfillShare?.status === "PENDING";
+  // Deleting the Player Link deletes its Backfill Shares, and deleting its Sessions empties
+  // one: either way this Notification is left behind with nothing to answer.
+  const exists = !backfillShareIsGone(notif.backfillShare);
+  const pending = exists && notif.backfillShare?.status === "PENDING";
+
+  /** Shows the card as a Backfill Share that no longer exists: its last Session went since the feed loaded. */
+  function showAsGone() {
+    setReviewOpen(false);
+    onReplace({
+      ...notif,
+      backfillShare: notif.backfillShare ? { ...notif.backfillShare, sessionCount: 0 } : null,
+    });
+  }
 
   /** Reads the review list afresh, so a Session deleted since is gone from it. */
   async function fetchReview(): Promise<
@@ -438,6 +449,10 @@ function BackfillShareReceivedCard({
       setReviewError(review.error);
       return;
     }
+    if (review.sessions.length === 0) {
+      showAsGone();
+      return;
+    }
     showReview(review.sessions);
   }
 
@@ -455,6 +470,11 @@ function BackfillShareReceivedCard({
       setLoading(null);
       setError(review.error);
       router.refresh();
+      return;
+    }
+    if (review.sessions.length === 0) {
+      setLoading(null);
+      showAsGone();
       return;
     }
     if (backfillShareNeedsReview(review.sessions)) {
@@ -494,6 +514,11 @@ function BackfillShareReceivedCard({
       }
       const result: { acceptedCount: number; totalCount: number } = await res.json();
 
+      // Nothing was left in it to answer, so nothing was accepted or declined.
+      if (result.totalCount === 0) {
+        showAsGone();
+        return;
+      }
       if (result.acceptedCount > 0) {
         router.push("/sessions");
         router.refresh();
@@ -509,7 +534,7 @@ function BackfillShareReceivedCard({
           acceptedCount: result.acceptedCount,
           totalCount: result.totalCount,
         },
-        backfillShare: { status: "ANSWERED" },
+        backfillShare: { status: "ANSWERED", sessionCount: result.totalCount },
       });
     } finally {
       setLoading(null);
@@ -555,9 +580,6 @@ function BackfillShareReceivedCard({
       >
         {reviewError && <p className="text-sm text-red-400">{reviewError}</p>}
         {!reviewError && !reviewRows && <p className="text-sm text-zinc-500">Loading…</p>}
-        {reviewRows && reviewRows.length === 0 && (
-          <p className="text-sm text-zinc-500">None of these sessions exist any more.</p>
-        )}
         {reviewRows && reviewRows.length > 0 && (
           <div className="space-y-4">
             <p className="text-xs text-zinc-500">
