@@ -112,3 +112,14 @@ export function canAnswerBackfillShare(
   if (backfillShare.status !== 'PENDING') return { ok: false, reason: 'already_answered' };
   return { ok: true };
 }
+
+/**
+ * How much of a Backfill Share was accepted, worded to follow "accepted": "9 of the 12
+ * past sessions". Never mentions money, so it is safe in a Push.
+ */
+export function describeAcceptedOfBackfillShare(acceptedCount: number, totalCount: number): string {
+  const sessions = `${totalCount} past ${totalCount === 1 ? 'session' : 'sessions'}`;
+  if (acceptedCount === 0) return `none of the ${sessions}`;
+  if (acceptedCount < totalCount) return `${acceptedCount} of the ${sessions}`;
+  return totalCount === 1 ? `the ${sessions}` : `all ${sessions}`;
+}

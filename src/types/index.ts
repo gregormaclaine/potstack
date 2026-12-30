@@ -219,7 +219,9 @@ export type NotificationType =
   | 'session_invite_accepted_by_me' // shown to the invitee who accepted
   | 'session_invite_rejected' // shown to session owner
   | 'session_invite_rejected_by_me' // shown to the invitee who rejected
-  | 'backfill_share_received'; // shown to the recipient of a Backfill Share
+  | 'backfill_share_received' // shown to the recipient of a Backfill Share
+  | 'backfill_share_answered' // shown to the sender once the recipient has answered
+  | 'backfill_share_answered_by_me'; // shown to the recipient who answered
 
 export type LinkRequestReceivedData = { requesterUsername: string; playerName: string };
 export type LinkAcceptedData = { otherUsername: string; myPlayerName: string };
@@ -260,6 +262,16 @@ export type SessionInviteRejectedByMeData = {
 /** `sessionCount` is how many Sessions the Backfill Share held when it was sent. */
 export type BackfillShareReceivedData = { senderUsername: string; sessionCount: number };
 
+/**
+ * How a Backfill Share was answered. `totalCount` is how many Sessions it still held
+ * when answered, and `otherUsername` is the user on the other side of it.
+ */
+export type BackfillShareAnsweredData = {
+  otherUsername: string;
+  acceptedCount: number;
+  totalCount: number;
+};
+
 export type NotificationData =
   | ({ type: 'link_request_received' } & LinkRequestReceivedData)
   | ({ type: 'link_accepted' } & LinkAcceptedData)
@@ -271,7 +283,9 @@ export type NotificationData =
   | ({ type: 'session_invite_accepted_by_me' } & SessionInviteAcceptedByMeData)
   | ({ type: 'session_invite_rejected' } & SessionInviteRejectedData)
   | ({ type: 'session_invite_rejected_by_me' } & SessionInviteRejectedByMeData)
-  | ({ type: 'backfill_share_received' } & BackfillShareReceivedData);
+  | ({ type: 'backfill_share_received' } & BackfillShareReceivedData)
+  | ({ type: 'backfill_share_answered' } & BackfillShareAnsweredData)
+  | ({ type: 'backfill_share_answered_by_me' } & BackfillShareAnsweredData);
 
 export interface CumulativePlayerPoint {
   sessionIndex: number;
