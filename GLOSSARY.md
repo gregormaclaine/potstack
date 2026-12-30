@@ -58,6 +58,24 @@ _Avoid_: Send, invite (as a verb)
 To **Share**, in one go, every existing **Owned Session** in which a linked **Player** has a recorded result. The recipient receives it as a single thing to accept or decline.
 _Avoid_: Bulk share, share all, sync
 
+**Player Equivalence**:
+A record that one user's **Player** and another user's **Player** are the same **Person**, made when a user maps the **Players** of a **Shared Session** onto their own.
+_Avoid_: Mapping, alias, match
+
+### People across users
+
+**Person**:
+The real individual that one or more **Players** stand for, across every user's list. A user is a **Person** with an account. Two **Players** are the same Person only through an accepted **Player Link** or a **Player Equivalence**, never because their names match.
+_Avoid_: Identity, real player, merged player
+
+**Attend**:
+To be at a **Session**, as its recorder or as one of its **Players**. Two **People** have played together when they Attended the same Session, whoever recorded it.
+_Avoid_: Play in, join, participate
+
+**Playing Cluster**:
+A set of **People** who **Attend** **Sessions** together more than they do with anyone else.
+_Avoid_: Group (that is a **Player Group**), circle, community, table
+
 ### Notifications
 
 **Notification**:
