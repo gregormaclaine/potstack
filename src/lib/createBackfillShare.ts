@@ -4,6 +4,7 @@ import { createNotification } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
 import {
   backfillShareParties,
+  eligibleBackfillShareCounts,
   eligibleForBackfillShare,
   type BackfillShareEntry,
   type BackfillShareStartedFrom,
@@ -35,6 +36,39 @@ export async function findEligibleBackfillEntries(
     entries.map((entry) => ({
       sessionId: entry.sessionId,
       sessionPlayerId: entry.id,
+      buyIn: entry.buyIn,
+      cashOut: entry.cashOut,
+      inviteStatus: entry.invite?.status ?? null,
+    })),
+  );
+}
+
+/**
+ * For every one of the user's Players, how many of the user's Owned Sessions a
+ * Backfill Share would Share right now, in one read. A Player with nothing
+ * eligible has no count.
+ */
+export async function countEligibleBackfillEntriesByPlayer(
+  userId: number,
+  db: Db = prisma,
+): Promise<Map<number, number>> {
+  const entries = await db.sessionPlayer.findMany({
+    where: { session: { userId } },
+    select: {
+      id: true,
+      sessionId: true,
+      playerId: true,
+      buyIn: true,
+      cashOut: true,
+      invite: { select: { status: true } },
+    },
+  });
+
+  return eligibleBackfillShareCounts(
+    entries.map((entry) => ({
+      sessionId: entry.sessionId,
+      sessionPlayerId: entry.id,
+      playerId: entry.playerId,
       buyIn: entry.buyIn,
       cashOut: entry.cashOut,
       inviteStatus: entry.invite?.status ?? null,

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { backfillShareParties, backfillSharesOnLinkAccept, eligibleForBackfillShare } from '@/lib/backfillShare';
+import {
+  backfillShareParties,
+  backfillSharesOnLinkAccept,
+  eligibleBackfillShareCounts,
+  eligibleForBackfillShare,
+} from '@/lib/backfillShare';
 
 /** One of the linked Player's entries in the sender's Owned Sessions. */
 function entry(sessionPlayerId: number, overrides: Partial<Parameters<typeof eligibleForBackfillShare>[0][number]> = {}) {
@@ -58,6 +63,37 @@ describe('eligibleForBackfillShare', () => {
     const entries = [entry(1, { buyIn: null, cashOut: null }), entry(2, { inviteStatus: 'REJECTED' })];
 
     expect(eligibleForBackfillShare(entries)).toEqual([]);
+  });
+});
+
+describe('eligibleBackfillShareCounts', () => {
+  const DANA = 70;
+  const ROBIN = 71;
+
+  it('counts the eligible Sessions of each Player separately', () => {
+    const entries = [
+      { ...entry(1), playerId: DANA },
+      { ...entry(2), playerId: ROBIN },
+      { ...entry(3), playerId: DANA },
+    ];
+
+    expect(eligibleBackfillShareCounts(entries)).toEqual(new Map([[DANA, 2], [ROBIN, 1]]));
+  });
+
+  it('counts only what a Backfill Share would include', () => {
+    const entries = [
+      { ...entry(1), playerId: DANA },
+      { ...entry(2, { buyIn: null, cashOut: null }), playerId: DANA },
+      { ...entry(3, { inviteStatus: 'REJECTED' }), playerId: DANA },
+    ];
+
+    expect(eligibleBackfillShareCounts(entries)).toEqual(new Map([[DANA, 1]]));
+  });
+
+  it('has no count for a Player with nothing eligible', () => {
+    const entries = [{ ...entry(1, { inviteStatus: 'PENDING' }), playerId: ROBIN }];
+
+    expect(eligibleBackfillShareCounts(entries).has(ROBIN)).toBe(false);
   });
 });
 

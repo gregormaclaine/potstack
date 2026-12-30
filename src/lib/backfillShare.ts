@@ -22,6 +22,20 @@ export function eligibleForBackfillShare<T extends BackfillShareEntry>(entries: 
   );
 }
 
+/**
+ * How many Sessions a Backfill Share would Share right now for each Player among
+ * the entries. A Player with nothing eligible has no count.
+ */
+export function eligibleBackfillShareCounts(
+  entries: (BackfillShareEntry & { playerId: number })[],
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const entry of eligibleForBackfillShare(entries)) {
+    counts.set(entry.playerId, (counts.get(entry.playerId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** Where a Backfill Share was started, recorded with the event that tracks its creation. */
 export type BackfillShareStartedFrom = 'accepted_link' | 'link_request' | 'link_accept';
 

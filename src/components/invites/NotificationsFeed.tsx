@@ -73,7 +73,12 @@ function SessionLink({ sessionId, date, acceptedSessionId }: { sessionId: number
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
-interface MyPlayer { id: number; name: string }
+interface MyPlayer {
+  id: number;
+  name: string;
+  /** How many Sessions a Backfill Share for this Player would hold right now. */
+  backfillEligibleCount: number;
+}
 
 interface NotificationsFeedProps {
   notifications: NotificationRow[];
@@ -221,7 +226,7 @@ function LinkRequestReceivedCard({
   d: LinkRequestReceivedData;
   linkPending: boolean;
   linkId: number;
-  myPlayers: { id: number; name: string }[];
+  myPlayers: MyPlayer[];
   onReplace: (n: NotificationRow) => void;
   isAdmin: boolean;
 }) {
@@ -229,6 +234,12 @@ function LinkRequestReceivedCard({
   const [selectedPlayer, setSelectedPlayer] = useState<ComboboxPlayer | null>(null);
   const [pickError, setPickError] = useState("");
   const [loading, setLoading] = useState<"confirm" | "reject" | null>(null);
+  const [backfillShare, setBackfillShare] = useState(true);
+
+  // How many of the acceptor's Sessions a Backfill Share for the picked Player would
+  // hold. A Player they are creating (id -1) is not among theirs, so it has none.
+  const backfillEligibleCount =
+    myPlayers.find((p) => p.id === selectedPlayer?.id)?.backfillEligibleCount ?? 0;
 
   async function confirmAccept() {
     setPickError("");
@@ -240,6 +251,7 @@ function LinkRequestReceivedCard({
       const body: Record<string, unknown> = { action: "accept" };
       if (isCreating) { body.newPlayerName = selectedPlayer.name; }
       else { body.targetPlayerId = selectedPlayer.id; }
+      body.backfillShare = backfillEligibleCount > 0 && backfillShare;
 
       const res = await fetch(`/api/links/${linkId}`, {
         method: "PATCH",
@@ -299,7 +311,7 @@ function LinkRequestReceivedCard({
       {linkPending && !isAccepting && (
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="ghost" loading={loading === "reject"} onClick={reject}>Reject</Button>
-          <Button size="sm" onClick={() => { setIsAccepting(true); setSelectedPlayer(null); setPickError(""); }}>Accept</Button>
+          <Button size="sm" onClick={() => { setIsAccepting(true); setSelectedPlayer(null); setPickError(""); setBackfillShare(true); }}>Accept</Button>
         </div>
       )}
 
@@ -314,6 +326,23 @@ function LinkRequestReceivedCard({
             onChange={(p) => { setSelectedPlayer(p); setPickError(""); }}
             onConfirm={confirmAccept}
           />
+          {backfillEligibleCount > 0 && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 transition-colors hover:border-zinc-600">
+              <input
+                type="checkbox"
+                checked={backfillShare}
+                onChange={(e) => setBackfillShare(e.target.checked)}
+                className="h-4 w-4 cursor-pointer accent-emerald-500"
+              />
+              <span className="text-sm text-zinc-300">
+                Also share{" "}
+                <span className="font-medium text-zinc-100">
+                  {backfillEligibleCount} past {backfillEligibleCount === 1 ? "session" : "sessions"}
+                </span>{" "}
+                with @{d.requesterUsername}
+              </span>
+            </label>
+          )}
           {pickError && <p className="text-sm text-red-400">{pickError}</p>}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => { setIsAccepting(false); setPickError(""); }}>Cancel</Button>
