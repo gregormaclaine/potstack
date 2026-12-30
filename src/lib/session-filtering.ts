@@ -115,6 +115,20 @@ export function sessionsHref(criteria: SessionCriteria): string {
   return query ? `/sessions?${query}` : '/sessions';
 }
 
+/** The edit page URL for a session, carrying the sessions page URL to come back to afterwards. */
+export function editSessionHref(sessionId: number, returnTo: string): string {
+  return `/sessions/${sessionId}/edit?${new URLSearchParams({ returnTo })}`;
+}
+
+/**
+ * Where the edit page goes on save or cancel. The value comes from the URL, so anything other than the
+ * sessions page itself, with or without a query string, is replaced by the plain sessions page.
+ */
+export function parseReturnTarget(value: string | string[] | undefined): string {
+  const target = firstValue(value);
+  return target?.startsWith('/sessions?') ? target : '/sessions';
+}
+
 /** Whether anything is narrowing the list. The page number alone does not. */
 export function hasActiveFilters(criteria: SessionCriteria): boolean {
   return Object.entries(criteria).some(([field, value]) => field !== 'page' && value !== undefined);
