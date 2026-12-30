@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import BackfillShareTickBox from "@/components/invites/BackfillShareTickBox";
+import { countPastSessions } from "@/lib/backfillShare";
 import { USERNAME_FIELD_PROPS } from "@/lib/usernameField";
 import type { PlayerLinkSummary } from "@/types";
 
@@ -163,7 +165,6 @@ export default function LinkPlayerModal({
     }
   }
 
-  const pastSessions = (count: number) => `${count} past ${count === 1 ? "session" : "sessions"}`;
   const canBackfill = isAccepted && backfillEligibleCount > 0;
 
   const statusBadge = hasLink ? (
@@ -207,13 +208,13 @@ export default function LinkPlayerModal({
           )}
           {canBackfill && !confirmingBackfill && !confirmingUnlink && (
             <Button variant="secondary" className="w-full" onClick={() => setConfirmingBackfill(true)}>
-              Share {pastSessions(backfillEligibleCount)}
+              Share {countPastSessions(backfillEligibleCount)}
             </Button>
           )}
           {canBackfill && confirmingBackfill && (
             <div className="space-y-3 rounded-lg border border-zinc-700 bg-zinc-800/50 px-3 py-3">
               <p className="text-sm text-zinc-300">
-                Share {pastSessions(backfillEligibleCount)} with{" "}
+                Share {countPastSessions(backfillEligibleCount)} with{" "}
                 <span className="font-medium text-zinc-100">@{existingLink!.linkedUsername}</span>?
                 They&apos;ll get one notification for all of them.
               </p>
@@ -229,7 +230,7 @@ export default function LinkPlayerModal({
           )}
           {isAccepted && backfillSentCount !== null && backfillSentCount > 0 && (
             <p className="text-sm text-emerald-400">
-              Shared {pastSessions(backfillSentCount)} with @{existingLink!.linkedUsername}.
+              Shared {countPastSessions(backfillSentCount)} with @{existingLink!.linkedUsername}.
             </p>
           )}
           {isAccepted && backfillSentCount === 0 && (
@@ -292,19 +293,9 @@ export default function LinkPlayerModal({
             )}
           </div>
           {requestEligibleCount > 0 && (
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 transition-colors hover:border-zinc-600">
-              <input
-                type="checkbox"
-                checked={backfillOnAccept}
-                onChange={(e) => setBackfillOnAccept(e.target.checked)}
-                className="h-4 w-4 cursor-pointer accent-emerald-500"
-              />
-              <span className="text-sm text-zinc-300">
-                Also share{" "}
-                <span className="font-medium text-zinc-100">{pastSessions(requestEligibleCount)}</span>{" "}
-                with them once they accept
-              </span>
-            </label>
+            <BackfillShareTickBox sessionCount={requestEligibleCount} checked={backfillOnAccept} onChange={setBackfillOnAccept}>
+              with them once they accept
+            </BackfillShareTickBox>
           )}
           {error && <p className="text-sm text-red-400">{error}</p>}
           <div className="flex justify-end gap-2">

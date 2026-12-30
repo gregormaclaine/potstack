@@ -7,6 +7,7 @@ import {
   backfillShareReviewList,
   backfillSharesOnLinkAccept,
   canAnswerBackfillShare,
+  countPastSessions,
   eligibleBackfillShareCounts,
   eligibleForBackfillShare,
 } from '@/lib/backfillShare';
@@ -448,5 +449,16 @@ describe('backfillShareIsGone', () => {
 
   it('is still there while it holds a Session', () => {
     expect(backfillShareIsGone({ sessionCount: 1 })).toBe(false);
+  });
+});
+
+describe('countPastSessions', () => {
+  it.each([
+    [1, '1 past session'],
+    [2, '2 past sessions'],
+    [12, '12 past sessions'],
+    [0, '0 past sessions'],
+  ])('words %i as "%s"', (count, wording) => {
+    expect(countPastSessions(count)).toBe(wording);
   });
 });

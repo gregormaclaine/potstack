@@ -242,12 +242,17 @@ export function canAnswerBackfillShare(
   return { ok: true };
 }
 
+/** How many Sessions a Backfill Share holds, as every screen and Push words it: "3 past sessions". */
+export function countPastSessions(count: number): string {
+  return `${count} past ${count === 1 ? 'session' : 'sessions'}`;
+}
+
 /**
  * How much of a Backfill Share was accepted, worded to follow "accepted": "9 of the 12
  * past sessions". Never mentions money, so it is safe in a Push.
  */
 export function describeAcceptedOfBackfillShare(acceptedCount: number, totalCount: number): string {
-  const sessions = `${totalCount} past ${totalCount === 1 ? 'session' : 'sessions'}`;
+  const sessions = countPastSessions(totalCount);
   if (acceptedCount === 0) return `none of the ${sessions}`;
   if (acceptedCount < totalCount) return `${acceptedCount} of the ${sessions}`;
   return totalCount === 1 ? `the ${sessions}` : `all ${sessions}`;

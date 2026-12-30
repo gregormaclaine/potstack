@@ -9,6 +9,7 @@ import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import Tooltip from "@/components/ui/Tooltip";
 import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
+import BackfillShareTickBox from "@/components/invites/BackfillShareTickBox";
 import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
@@ -16,6 +17,7 @@ import { loadUnreadCount } from "@/lib/unreadCount";
 import {
   backfillShareIsGone,
   backfillShareNeedsReview,
+  countPastSessions,
   describeAcceptedOfBackfillShare,
   type BackfillShareReviewRow,
   type BackfillShareSelection,
@@ -348,21 +350,9 @@ function LinkRequestReceivedCard({
             onConfirm={confirmAccept}
           />
           {backfillEligibleCount > 0 && (
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 transition-colors hover:border-zinc-600">
-              <input
-                type="checkbox"
-                checked={backfillShare}
-                onChange={(e) => setBackfillShare(e.target.checked)}
-                className="h-4 w-4 cursor-pointer accent-emerald-500"
-              />
-              <span className="text-sm text-zinc-300">
-                Also share{" "}
-                <span className="font-medium text-zinc-100">
-                  {backfillEligibleCount} past {backfillEligibleCount === 1 ? "session" : "sessions"}
-                </span>{" "}
-                with @{d.requesterUsername}
-              </span>
-            </label>
+            <BackfillShareTickBox sessionCount={backfillEligibleCount} checked={backfillShare} onChange={setBackfillShare}>
+              with @{d.requesterUsername}
+            </BackfillShareTickBox>
           )}
           {pickError && <p className="text-sm text-red-400">{pickError}</p>}
           <div className="flex justify-end gap-2">
@@ -547,7 +537,7 @@ function BackfillShareReceivedCard({
           <p className="text-sm text-zinc-300">
             <span className="font-medium text-zinc-100">@{d.senderUsername}</span> shared{" "}
             <span className={exists ? "text-zinc-200" : "text-zinc-500 line-through"}>
-              {d.sessionCount} past {d.sessionCount === 1 ? "session" : "sessions"}
+              {countPastSessions(d.sessionCount)}
             </span>{" "}
             with you
           </p>
