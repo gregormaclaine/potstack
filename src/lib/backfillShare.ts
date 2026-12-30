@@ -113,6 +113,46 @@ export function answerBackfillShare<T extends BackfillShareInvite>(
   };
 }
 
+/** A pending Session Invite inside a Backfill Share, with what its recipient reviews it by. */
+export interface BackfillShareReviewSession extends BackfillShareInvite {
+  date: Date;
+  location: string | null;
+  /** The recipient's own result in the Session. */
+  buyIn: number | null;
+  cashOut: number | null;
+  profit: number | null;
+}
+
+/** A row of a Backfill Share's review list. */
+export type BackfillShareReviewRow<T extends BackfillShareReviewSession> = T & {
+  /** Whether the row starts ticked, so that answering with the defaults accepts it. */
+  ticked: boolean;
+  /**
+   * The recipient already has this Session as a Shared Session (through another Player
+   * Link), so it cannot be accepted here and is declined whatever the selection says.
+   */
+  alreadyShared: boolean;
+};
+
+/**
+ * The review list of a pending Backfill Share: one row per Session Invite still pending,
+ * each carrying the tick it starts with, most recent first. A Session deleted by its owner took its Session
+ * Invite with it, so it has no row.
+ */
+export function backfillShareReviewList<T extends BackfillShareReviewSession>(
+  pendingInvites: T[],
+  alreadySharedSessionIds: Iterable<number> = [],
+): BackfillShareReviewRow<T>[] {
+  const alreadyShared = new Set(alreadySharedSessionIds);
+
+  return pendingInvites
+    .map(invite => {
+      const isAlreadyShared = alreadyShared.has(invite.sessionId);
+      return { ...invite, ticked: !isAlreadyShared, alreadyShared: isAlreadyShared };
+    })
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
 export type CanAnswerBackfillShare =
   | { ok: true }
   | { ok: false; reason: 'not_recipient' | 'already_answered' };

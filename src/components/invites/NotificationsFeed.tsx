@@ -13,7 +13,12 @@ import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
 import { loadUnreadCount } from "@/lib/unreadCount";
-import { describeAcceptedOfBackfillShare } from "@/lib/backfillShare";
+import {
+  describeAcceptedOfBackfillShare,
+  type BackfillShareReviewRow,
+  type BackfillShareReviewSession,
+  type BackfillShareSelection,
+} from "@/lib/backfillShare";
 import type {
   NotificationRow,
   NotificationData,
@@ -371,6 +376,11 @@ function LinkRequestReceivedCard({
 
 // ── BackfillShareReceivedCard ─────────────────────────────────────────────────
 
+/** A row of a Backfill Share's review list as the API sends it, its date an ISO string. */
+type BackfillShareReviewRowJson = Omit<BackfillShareReviewRow<BackfillShareReviewSession>, "date"> & {
+  date: string;
+};
+
 function BackfillShareReceivedCard({
   notif,
   d,
@@ -383,26 +393,58 @@ function BackfillShareReceivedCard({
   isAdmin: boolean;
 }) {
   const router = useRouter();
+  const { formatCurrency } = useFormatCurrency();
   const [loading, setLoading] = useState<"accept" | "decline" | null>(null);
   const [error, setError] = useState("");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRows, setReviewRows] = useState<BackfillShareReviewRowJson[] | null>(null);
+  const [reviewError, setReviewError] = useState("");
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
 
   // Deleting the Player Link deletes its Backfill Shares, leaving this Notification behind.
   const exists = notif.backfillShare !== null;
   const pending = notif.backfillShare?.status === "PENDING";
 
-  /** Accepts the named Session Invites of the Backfill Share and declines the rest. */
-  async function answer(action: "accept" | "decline") {
+  /** Opens the review list, read afresh each time so a Session deleted since is gone from it. */
+  async function openReview() {
+    if (!notif.backfillShareId) return;
+    setReviewOpen(true);
+    setReviewRows(null);
+    setReviewError("");
+    setError("");
+    const res = await fetch(`/api/backfill-shares/${notif.backfillShareId}`).catch(() => null);
+    if (!res?.ok) {
+      const failure: { error?: string } = (await res?.json().catch(() => ({}))) ?? {};
+      setReviewError(failure.error ?? "Could not load these shared sessions");
+      return;
+    }
+    const review: { sessions: BackfillShareReviewRowJson[] } = await res.json();
+    setReviewRows(review.sessions);
+    setTicked(new Set(review.sessions.filter((row) => row.ticked).map((row) => row.inviteId)));
+  }
+
+  function toggle(inviteId: number) {
+    setTicked((current) => {
+      const next = new Set(current);
+      if (!next.delete(inviteId)) next.add(inviteId);
+      return next;
+    });
+  }
+
+  /** Accepts the selected Session Invites of the Backfill Share and declines the rest. */
+  async function answer(selection: BackfillShareSelection) {
     if (!notif.backfillShareId) return;
     setError("");
-    setLoading(action);
+    setLoading(selection === "all" || selection.length > 0 ? "accept" : "decline");
     try {
       const res = await fetch(`/api/backfill-shares/${notif.backfillShareId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accept: action === "accept" ? "all" : [] }),
+        body: JSON.stringify({ accept: selection }),
       });
       if (!res.ok) {
         const failure: { error?: string } = await res.json().catch(() => ({}));
+        setReviewOpen(false);
         setError(failure.error ?? "Could not answer these shared sessions");
         // Answered elsewhere or gone: show the feed as it now is.
         router.refresh();
@@ -410,11 +452,12 @@ function BackfillShareReceivedCard({
       }
       const result: { acceptedCount: number; totalCount: number } = await res.json();
 
-      if (action === "accept") {
+      if (result.acceptedCount > 0) {
         router.push("/sessions");
         router.refresh();
         return;
       }
+      setReviewOpen(false);
       onReplace({
         ...notif,
         type: "backfill_share_answered_by_me",
@@ -450,9 +493,10 @@ function BackfillShareReceivedCard({
       </div>
 
       {pending && (
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="ghost" loading={loading === "decline"} disabled={loading !== null} onClick={() => answer("decline")}>Decline all</Button>
-          <Button size="sm" loading={loading === "accept"} disabled={loading !== null} onClick={() => answer("accept")}>Accept all</Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="ghost" loading={loading === "decline"} disabled={loading !== null} onClick={() => answer([])}>Decline all</Button>
+          <Button size="sm" variant="secondary" disabled={loading !== null} onClick={openReview}>Review</Button>
+          <Button size="sm" loading={loading === "accept" && !reviewOpen} disabled={loading !== null} onClick={() => answer("all")}>Accept all</Button>
         </div>
       )}
 
@@ -461,6 +505,70 @@ function BackfillShareReceivedCard({
       {!exists && (
         <p className="text-xs italic text-zinc-500">These shared sessions no longer exist.</p>
       )}
+
+      <Modal
+        open={reviewOpen}
+        onClose={() => { if (loading === null) setReviewOpen(false); }}
+        title={`Sessions from @${d.senderUsername}`}
+      >
+        {reviewError && <p className="text-sm text-red-400">{reviewError}</p>}
+        {!reviewError && !reviewRows && <p className="text-sm text-zinc-500">Loading…</p>}
+        {reviewRows && reviewRows.length === 0 && (
+          <p className="text-sm text-zinc-500">None of these sessions exist any more.</p>
+        )}
+        {reviewRows && reviewRows.length > 0 && (
+          <div className="space-y-4">
+            <p className="text-xs text-zinc-500">
+              Untick any session you do not want. Unticked sessions are declined.
+            </p>
+            <ul className="max-h-[50dvh] divide-y divide-zinc-800 overflow-y-auto overscroll-contain">
+              {reviewRows.map((row) => (
+                <li key={row.inviteId}>
+                  <label
+                    className={clsx(
+                      "flex items-center gap-3 py-2",
+                      row.alreadyShared ? "opacity-50" : "cursor-pointer",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 shrink-0 accent-emerald-500"
+                      checked={ticked.has(row.inviteId)}
+                      disabled={row.alreadyShared || loading !== null}
+                      onChange={() => toggle(row.inviteId)}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm text-zinc-200">{formatDate(row.date)}</span>
+                      <span className="block truncate text-xs text-zinc-500">
+                        {row.alreadyShared
+                          ? "Already in your sessions"
+                          : row.location
+                            ? `@ ${row.location}`
+                            : "No location"}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {row.buyIn != null && <span className="text-xs text-zinc-500">{formatCurrency(row.buyIn)}</span>}
+                      {row.profit != null && <Badge value={row.profit} />}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" loading={loading === "decline"} disabled={loading !== null} onClick={() => answer([])}>Decline all</Button>
+              <Button
+                size="sm"
+                loading={loading === "accept"}
+                disabled={loading !== null || ticked.size === 0}
+                onClick={() => answer([...ticked])}
+              >
+                Accept {ticked.size} of {reviewRows.length}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </li>
   );
 }
