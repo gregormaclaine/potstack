@@ -7,7 +7,8 @@ import {
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
 import { backfillShareParties, backfillSharesOnLinkAccept } from "@/lib/backfillShare";
-import { createBackfillShare, findEligibleBackfillEntries } from "@/lib/createBackfillShare";
+import { createBackfillShare } from "@/lib/createBackfillShare";
+import { findEligibleBackfillEntries } from "@/lib/backfillShareEligibility";
 
 export async function GET(
   _request: NextRequest,

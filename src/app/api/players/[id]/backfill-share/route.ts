@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { findEligibleBackfillEntries } from "@/lib/createBackfillShare";
+import { findEligibleBackfillEntries } from "@/lib/backfillShareEligibility";
 
 /**
  * How many Sessions a Backfill Share for one of the user's Players would hold

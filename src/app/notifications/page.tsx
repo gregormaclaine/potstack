@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
 import NotificationsFeed from "@/components/invites/NotificationsFeed";
 import PushCard from "@/components/invites/PushCard";
-import { countEligibleBackfillEntriesByPlayer } from "@/lib/createBackfillShare";
+import { countEligibleBackfillEntriesByPlayer } from "@/lib/backfillShareEligibility";
 import type { NotificationRow, NotificationData, NotificationType } from "@/types";
 
 export const dynamic = "force-dynamic";

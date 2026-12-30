@@ -1,83 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
 import { createNotification } from "@/lib/createNotification";
 import { retryOnConstraintConflict } from "@/lib/constraintConflict";
-import {
-  backfillShareParties,
-  eligibleBackfillShareCounts,
-  eligibleForBackfillShare,
-  type BackfillShareEntry,
-} from "@/lib/backfillShare";
-
-type Db = Prisma.TransactionClient;
-
-/**
- * Every entry of one of the user's Players in the user's Owned Sessions that a
- * Backfill Share would Share right now. Its length is the count the UI offers.
- */
-export async function findEligibleBackfillEntries(
-  userId: number,
-  playerId: number,
-  db: Db = prisma,
-): Promise<BackfillShareEntry[]> {
-  const entries = await db.sessionPlayer.findMany({
-    where: { playerId, session: { userId } },
-    select: {
-      id: true,
-      sessionId: true,
-      buyIn: true,
-      cashOut: true,
-      invite: { select: { status: true } },
-      acceptedSession: { select: { id: true } },
-    },
-  });
-
-  return eligibleForBackfillShare(
-    entries.map((entry) => ({
-      sessionId: entry.sessionId,
-      sessionPlayerId: entry.id,
-      buyIn: entry.buyIn,
-      cashOut: entry.cashOut,
-      inviteStatus: entry.invite?.status ?? null,
-      hasSharedSession: entry.acceptedSession !== null,
-    })),
-  );
-}
-
-/**
- * For every one of the user's Players, how many of the user's Owned Sessions a
- * Backfill Share would Share right now, in one read. A Player with nothing
- * eligible has no count.
- */
-export async function countEligibleBackfillEntriesByPlayer(
-  userId: number,
-  db: Db = prisma,
-): Promise<Map<number, number>> {
-  const entries = await db.sessionPlayer.findMany({
-    where: { session: { userId } },
-    select: {
-      id: true,
-      sessionId: true,
-      playerId: true,
-      buyIn: true,
-      cashOut: true,
-      invite: { select: { status: true } },
-      acceptedSession: { select: { id: true } },
-    },
-  });
-
-  return eligibleBackfillShareCounts(
-    entries.map((entry) => ({
-      sessionId: entry.sessionId,
-      sessionPlayerId: entry.id,
-      playerId: entry.playerId,
-      buyIn: entry.buyIn,
-      cashOut: entry.cashOut,
-      inviteStatus: entry.invite?.status ?? null,
-      hasSharedSession: entry.acceptedSession !== null,
-    })),
-  );
-}
+import { backfillShareParties } from "@/lib/backfillShare";
+import { findEligibleBackfillEntries } from "@/lib/backfillShareEligibility";
 
 export type CreateBackfillShareResult =
   | {
