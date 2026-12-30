@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { captureEvent } from "@/lib/posthog";
+import { isPushServiceEndpoint } from "@/lib/pushService";
 
 const MAX_ENDPOINT_LENGTH = 2048;
 const MAX_KEY_LENGTH = 256;
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
   const body: unknown = await request.json().catch(() => null);
   const endpoint = parseEndpoint(body);
   const keys = parseKeys(body);
-  if (!endpoint || !keys) {
+  if (!endpoint || !isPushServiceEndpoint(endpoint) || !keys) {
     return NextResponse.json({ error: "Invalid push subscription" }, { status: 400 });
   }
 
