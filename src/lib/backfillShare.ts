@@ -123,3 +123,29 @@ export function describeAcceptedOfBackfillShare(acceptedCount: number, totalCoun
   if (acceptedCount < totalCount) return `${acceptedCount} of the ${sessions}`;
   return totalCount === 1 ? `the ${sessions}` : `all ${sessions}`;
 }
+
+/** A Backfill Share to create once a Player Link has been accepted. */
+export interface BackfillShareOnLinkAccept {
+  /** Whose Owned Sessions are Shared. */
+  senderUserId: number;
+  startedFrom: BackfillShareStartedFrom;
+}
+
+/** The parts of a Player Link that decide which Backfill Shares its acceptance starts. */
+export interface AcceptedLinkChoices {
+  ownerUserId: number;
+  /** The requester's choice, stored on the Player Link when they asked for it. */
+  backfillShareOnAccept: boolean;
+}
+
+/**
+ * The Backfill Shares that accepting this Player Link starts. Each is still
+ * subject to something being eligible at that moment.
+ */
+export function backfillSharesOnLinkAccept(link: AcceptedLinkChoices): BackfillShareOnLinkAccept[] {
+  const shares: BackfillShareOnLinkAccept[] = [];
+  if (link.backfillShareOnAccept) {
+    shares.push({ senderUserId: link.ownerUserId, startedFrom: 'link_request' });
+  }
+  return shares;
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   answerBackfillShare,
   backfillShareParties,
+  backfillSharesOnLinkAccept,
   canAnswerBackfillShare,
   eligibleForBackfillShare,
 } from '@/lib/backfillShare';
@@ -185,5 +186,17 @@ describe('canAnswerBackfillShare', () => {
 
   it('refuses anyone but the recipient, including the sender', () => {
     expect(canAnswerBackfillShare(pendingShare, 1)).toEqual({ ok: false, reason: 'not_recipient' });
+  });
+});
+
+describe('backfillSharesOnLinkAccept', () => {
+  it('starts the requester\'s Backfill Share when they ticked the box on their link request', () => {
+    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: true })).toEqual([
+      { senderUserId: 1, startedFrom: 'link_request' },
+    ]);
+  });
+
+  it('starts none when the requester left the box unticked', () => {
+    expect(backfillSharesOnLinkAccept({ ownerUserId: 1, backfillShareOnAccept: false })).toEqual([]);
   });
 });
