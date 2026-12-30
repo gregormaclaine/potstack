@@ -1,5 +1,35 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+}
+
+/*
+ * Safe-area padding for the notch, status bar and home indicator. The insets are
+ * 0 on devices without them, so these then equal the plain spacing value.
+ * The `-N` forms take a Tailwind spacing step: `pb-safe-8` is `pb-8` plus the inset.
+ */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pt-safe-* {
+  padding-top: calc(--spacing(--value(number)) + env(safe-area-inset-top));
+}
+@utility mt-safe-* {
+  margin-top: calc(--spacing(--value(number)) + env(safe-area-inset-top));
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pb-safe-* {
+  padding-bottom: calc(--spacing(--value(number)) + env(safe-area-inset-bottom));
+}
+/* Sideways the inset replaces the gutter rather than adding to it. */
+@utility px-safe-* {
+  padding-left: max(--spacing(--value(number)), env(safe-area-inset-left));
+  padding-right: max(--spacing(--value(number)), env(safe-area-inset-right));
+}
+
 :root {
   --background: #09090b;
   --foreground: #f4f4f5;
@@ -8,7 +38,18 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Installed App only: stop the whole page rubber-banding. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
 }
 
 * {

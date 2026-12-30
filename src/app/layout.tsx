@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import "./globals.css";
@@ -26,6 +26,20 @@ export const metadata: Metadata = {
     apple: "/apple-touch-icon.png",
   },
   manifest: "/site.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "PotStack",
+    statusBarStyle: "black-translucent",
+  },
+  other: {
+    // Next only emits the unprefixed `mobile-web-app-capable`; older iOS needs this one.
+    "apple-mobile-web-app-capable": "yes",
+  },
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: "#09090b",
 };
 
 export default async function RootLayout({

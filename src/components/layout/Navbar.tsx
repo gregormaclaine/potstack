@@ -39,8 +39,8 @@ export default function Navbar() {
   if (isAuthPage) return null;
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+    <nav className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-800 bg-zinc-950/90 pt-safe backdrop-blur-sm">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-safe-4 py-3">
         <Link
           href="/dashboard"
           className="text-lg font-bold tracking-tight text-emerald-400"
@@ -167,7 +167,7 @@ export default function Navbar() {
 
       {/* Mobile menu */}
       {open && (
-        <div className="sm:hidden border-t border-zinc-800 bg-zinc-950 px-4 pb-4 pt-2">
+        <div className="sm:hidden border-t border-zinc-800 bg-zinc-950 px-safe-4 pb-4 pt-2">
           <ul className="flex flex-col gap-1">
             {links.map(({ href, label }) => {
               const active = pathname === href || pathname.startsWith(href + "/");
