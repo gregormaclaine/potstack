@@ -877,6 +877,19 @@ describe('possible same person', () => {
     expect(payload.possibleSamePerson).toEqual([]);
   });
 
+  it('leaves out a name match between two Players that stand for two different accounts', () => {
+    // Anna's "Sam" is Cara and Ben's "Sam" is Dan: confirmed as different People, so never the same one.
+    const DAN = makeUser(4, 'dan');
+    const payload = build({
+      users: [ANNA, BEN, CARA, DAN],
+      players: [makePlayer(10, 1, 'Sam'), makePlayer(11, 1, 'Ben'), makePlayer(20, 2, 'Sam')],
+      playerLinks: [makeLink(1, 10, 3, null), makeLink(1, 11, 2, null), makeLink(2, 20, 4, null)],
+      sessions: [makeSession(100, 1, [10, 11])],
+    });
+
+    expect(payload.possibleSamePerson).toEqual([]);
+  });
+
   it('counts users as having played together whatever the minimum shared Sessions', () => {
     const payload = build(
       {

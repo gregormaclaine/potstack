@@ -601,6 +601,7 @@ function countAttendance(sessions: SessionRow[], resolution: Resolution): Attend
 /**
  * Name matches worth an admin's look. Names never resolve anyone, so these are only reported.
  * "Played together" is any shared Session in the window, whatever the minimum the canvas uses.
+ * A pair standing for two different accounts is left out: it is confirmed as two People.
  */
 function findPossibleSamePerson(resolution: Resolution, pairs: SharedPair[]): PossibleSamePerson[] {
   const playedTogether = new Set(pairs.map((pair) => pairKey(pair.first, pair.second)));
@@ -620,7 +621,11 @@ function findPossibleSamePerson(resolution: Resolution, pairs: SharedPair[]): Po
       for (let j = i + 1; j < players.length; j++) {
         const [low, high] = [players[i], players[j]];
         if (low.userId === high.userId) continue;
-        if (resolution.personOfPlayer.get(low.id) === resolution.personOfPlayer.get(high.id)) continue;
+        const lowPerson = resolution.personOfPlayer.get(low.id);
+        const highPerson = resolution.personOfPlayer.get(high.id);
+        if (lowPerson === highPerson) continue;
+        // Two different accounts are confirmed as two People, so they can never be the same one.
+        if (lowPerson?.userId != null && highPerson?.userId != null) continue;
         const lowHolder = resolution.personOfUser.get(low.userId);
         const highHolder = resolution.personOfUser.get(high.userId);
         if (!lowHolder || !highHolder) continue;
