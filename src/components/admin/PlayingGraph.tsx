@@ -3,8 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type ForceGraph from "force-graph";
 import type { LinkObject, NodeObject } from "force-graph";
-import { DEFAULT_MIN_SHARED_SESSIONS } from "@/lib/playing-graph";
-import type { PlayingCluster, PlayingGraphPayload, PlayingGraphPerson } from "@/lib/playing-graph";
+import {
+  DEFAULT_MIN_SHARED_SESSIONS,
+  DEFAULT_PLAYING_GRAPH_WINDOW,
+  PLAYING_GRAPH_WINDOWS,
+} from "@/lib/playing-graph";
+import type {
+  PlayingCluster,
+  PlayingGraphPayload,
+  PlayingGraphPerson,
+  PlayingGraphWindow,
+} from "@/lib/playing-graph";
 
 type PersonNode = NodeObject & PlayingGraphPerson;
 type SharedSessionsLink = LinkObject<PersonNode> & { sharedSessions: number };
@@ -33,6 +42,12 @@ function clusterColor(cluster: number): string {
 }
 /** A Person without an account shows on the canvas by default only when this many users know them. */
 const SHARED_BETWEEN_USERS = 2;
+
+const WINDOW_LABELS: Record<PlayingGraphWindow, string> = {
+  all: "All time",
+  "12m": "Last 12 months",
+  "90d": "Last 90 days",
+};
 
 /** Users are sized by how many People they have sat with. */
 function nodeRadius(node: PlayingGraphPerson): number {
@@ -173,12 +188,16 @@ export default function PlayingGraph() {
 
   const [minSharedSessions, setMinSharedSessions] = useState(DEFAULT_MIN_SHARED_SESSIONS);
   const [showEveryone, setShowEveryone] = useState(false);
+  const [timeWindow, setTimeWindow] = useState<PlayingGraphWindow>(DEFAULT_PLAYING_GRAPH_WINDOW);
   const [payload, setPayload] = useState<PlayingGraphPayload | null>(null);
-  /** The minimum whose fetch failed, so a new minimum clears the error by itself. */
-  const [failedMin, setFailedMin] = useState<number | null>(null);
+  /** The query `payload` answers, so a change of minimum or window shows as loading. */
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
+  /** The query whose fetch failed, so a new minimum or window clears the error by itself. */
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
 
-  const failed = failedMin === minSharedSessions;
-  const loading = !failed && payload?.minSharedSessions !== minSharedSessions;
+  const query = `minSharedSessions=${minSharedSessions}&window=${timeWindow}`;
+  const failed = failedQuery === query;
+  const loading = !failed && loadedQuery !== query;
 
   const canvasData = useMemo(
     () => (payload ? toCanvasData(payload, showEveryone) : null),
@@ -189,21 +208,23 @@ export default function PlayingGraph() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/admin/playing-graph?minSharedSessions=${minSharedSessions}`)
+    fetch(`/api/admin/playing-graph?${query}`)
       .then((r) => {
         if (!r.ok) throw new Error(`Playing Graph request failed with ${r.status}`);
         return r.json() as Promise<PlayingGraphPayload>;
       })
       .then((next) => {
-        if (!cancelled) setPayload(next);
+        if (cancelled) return;
+        setPayload(next);
+        setLoadedQuery(query);
       })
       .catch(() => {
-        if (!cancelled) setFailedMin(minSharedSessions);
+        if (!cancelled) setFailedQuery(query);
       });
     return () => {
       cancelled = true;
     };
-  }, [minSharedSessions]);
+  }, [query]);
 
   useEffect(() => {
     if (!container) return;
@@ -290,6 +311,23 @@ export default function PlayingGraph() {
             className="w-16 rounded px-2 py-1 bg-zinc-900 border border-zinc-600 text-zinc-100 text-base sm:text-sm"
           />
         </label>
+        <label className="flex items-center gap-2">
+          Time window
+          <select
+            value={timeWindow}
+            onChange={(e) => {
+              const next = PLAYING_GRAPH_WINDOWS.find((option) => option === e.target.value);
+              if (next) setTimeWindow(next);
+            }}
+            className="rounded px-2 py-1 bg-zinc-900 border border-zinc-600 text-zinc-100 text-base sm:text-sm"
+          >
+            {PLAYING_GRAPH_WINDOWS.map((option) => (
+              <option key={option} value={option}>
+                {WINDOW_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-2 cursor-pointer select-none">
           <input
             type="checkbox"
@@ -319,7 +357,7 @@ export default function PlayingGraph() {
               ? "Loading Playing Graph..."
               : failed
                 ? "Failed to load the Playing Graph."
-                : "Nobody has played together this often. Try a lower minimum or show everyone."}
+                : "Nobody has played together this often. Try a lower minimum, a longer time window or show everyone."}
           </div>
         )}
       </div>

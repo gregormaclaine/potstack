@@ -580,3 +580,116 @@ describe('Playing Clusters', () => {
     expect(build({ users: [ANNA] }).clusters).toEqual([]);
   });
 });
+
+describe('time window', () => {
+  const sessionOn = (id: number, userId: number, playerIds: number[], day: string) => ({
+    ...makeSession(id, userId, playerIds),
+    date: new Date(`${day}T00:00:00.000Z`),
+  });
+  const earliestDate = new Date('2025-01-01T00:00:00.000Z');
+
+  it('leaves Sessions before the earliest date out of edge weights', () => {
+    const payload = build(
+      {
+        users: [ANNA],
+        players: [makePlayer(10, 1, 'Dave')],
+        sessions: [
+          sessionOn(100, 1, [10], '2024-12-31'),
+          sessionOn(101, 1, [10], '2025-01-01'),
+          sessionOn(102, 1, [10], '2025-03-01'),
+        ],
+      },
+      { minSharedSessions: 1, earliestDate },
+    );
+
+    expect(edgeList(payload)).toEqual(['user-1~player-10:2']);
+  });
+
+  it('counts Sessions Attended and people sat with only inside the window', () => {
+    const payload = build(
+      {
+        users: [ANNA],
+        players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'Erin'), makePlayer(12, 1, 'Finn')],
+        sessions: [
+          sessionOn(100, 1, [10, 11, 12], '2024-06-01'),
+          sessionOn(101, 1, [10, 11], '2024-07-01'),
+          sessionOn(102, 1, [10], '2025-02-01'),
+          sessionOn(103, 1, [10, 11], '2025-03-01'),
+        ],
+      },
+      { minSharedSessions: 1, earliestDate },
+    );
+
+    expect(personById(payload, 'user-1')).toMatchObject({ sessionsAttended: 2, peopleSatWith: 2 });
+    expect(personById(payload, 'player-10')).toMatchObject({ sessionsAttended: 2, peopleSatWith: 2 });
+    expect(personById(payload, 'player-11')).toMatchObject({ sessionsAttended: 1, peopleSatWith: 2 });
+  });
+
+  it('leaves out a Person only seen before the earliest date', () => {
+    const payload = build(
+      {
+        users: [ANNA, BEN],
+        players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'Erin'), makePlayer(20, 2, 'Gus')],
+        sessions: [
+          sessionOn(100, 1, [10], '2024-06-01'),
+          sessionOn(101, 2, [20], '2024-06-02'),
+          sessionOn(102, 1, [11], '2025-02-01'),
+        ],
+      },
+      { minSharedSessions: 1, earliestDate },
+    );
+
+    expect(payload.people.map((p) => p.id)).toEqual(['user-1', 'player-11']);
+    expect(edgeList(payload)).toEqual(['user-1~player-11:1']);
+  });
+
+  it('applies the minimum to the shared Sessions inside the window', () => {
+    const payload = build(
+      {
+        users: [ANNA],
+        players: [makePlayer(10, 1, 'Dave'), makePlayer(11, 1, 'Erin')],
+        sessions: [
+          sessionOn(100, 1, [10, 11], '2024-06-01'),
+          sessionOn(101, 1, [10, 11], '2025-02-01'),
+          sessionOn(102, 1, [10], '2025-03-01'),
+        ],
+      },
+      { minSharedSessions: 2, earliestDate },
+    );
+
+    expect(edgeList(payload)).toEqual(['user-1~player-10:2']);
+    expect(payload.people.map((p) => p.id)).toEqual(['user-1', 'player-10']);
+  });
+
+  it('counts every Session when the earliest date is null', () => {
+    const payload = build(
+      {
+        users: [ANNA],
+        players: [makePlayer(10, 1, 'Dave')],
+        sessions: [sessionOn(100, 1, [10], '2019-01-01'), sessionOn(101, 1, [10], '2025-03-01')],
+      },
+      { minSharedSessions: 1, earliestDate: null },
+    );
+
+    expect(edgeList(payload)).toEqual(['user-1~player-10:2']);
+  });
+
+  it('clusters and counts cluster Sessions only inside the window', () => {
+    const payload = build(
+      {
+        users: [ANNA, BEN],
+        players: [makePlayer(10, 1, 'Dave'), makePlayer(20, 2, 'Gus')],
+        sessions: [
+          sessionOn(100, 2, [20], '2024-06-01'),
+          sessionOn(101, 1, [10], '2024-07-01'),
+          sessionOn(102, 1, [10], '2025-02-01'),
+        ],
+      },
+      { minSharedSessions: 1, earliestDate },
+    );
+
+    expect(payload.clusters).toEqual([
+      { number: 1, users: [{ userId: 1, username: 'anna' }], peopleCount: 2, sessionCount: 1 },
+    ]);
+  });
+});
