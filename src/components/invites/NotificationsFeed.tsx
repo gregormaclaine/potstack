@@ -18,6 +18,7 @@ import type {
   NotificationData,
   LinkRequestReceivedData,
   SessionInviteReceivedData,
+  BackfillShareReceivedData,
 } from "@/types";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -146,6 +147,10 @@ export default function NotificationsFeed({ notifications, myPlayers, isAdmin = 
               isAdmin={isAdmin}
             />
           );
+        }
+
+        if (data.type === "backfill_share_received") {
+          return <BackfillShareReceivedCard key={id} notif={notif} d={data} isAdmin={isAdmin} />;
         }
 
         return (
@@ -315,6 +320,47 @@ function LinkRequestReceivedCard({
             <Button size="sm" loading={loading === "confirm"} onClick={confirmAccept}>Confirm</Button>
           </div>
         </div>
+      )}
+    </li>
+  );
+}
+
+// ── BackfillShareReceivedCard ─────────────────────────────────────────────────
+
+function BackfillShareReceivedCard({
+  notif,
+  d,
+  isAdmin,
+}: {
+  notif: NotificationRow;
+  d: BackfillShareReceivedData;
+  isAdmin: boolean;
+}) {
+  // Deleting the Player Link deletes its Backfill Shares, leaving this Notification behind.
+  const exists = notif.backfillShare !== null;
+  const pending = notif.backfillShare?.status === "PENDING";
+
+  return (
+    <li className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 space-y-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-0.5">
+          <p className="text-sm text-zinc-300">
+            <span className="font-medium text-zinc-100">@{d.senderUsername}</span> shared{" "}
+            <span className={exists ? "text-zinc-200" : "text-zinc-500 line-through"}>
+              {d.sessionCount} past {d.sessionCount === 1 ? "session" : "sessions"}
+            </span>{" "}
+            with you
+          </p>
+          <p className="text-xs text-zinc-600 flex items-center gap-1.5">
+            {timeAgo(notif.createdAt)}
+            {isAdmin && <AdminIdBadge id={notif.id} />}
+          </p>
+        </div>
+        {pending && <StatusPill status="PENDING" />}
+      </div>
+
+      {!exists && (
+        <p className="text-xs italic text-zinc-500">These shared sessions no longer exist.</p>
       )}
     </li>
   );

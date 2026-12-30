@@ -1,0 +1,43 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { createBackfillShare } from "@/lib/createBackfillShare";
+
+/** Sends a Backfill Share of the user's own Sessions through an already-accepted Player Link. */
+export async function POST(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = Number(session.user.id);
+
+  const { id } = await params;
+
+  // Captures the "backfill share created" event itself, once the Backfill Share exists.
+  const result = await createBackfillShare({
+    linkId: Number(id),
+    senderUserId: userId,
+    startedFrom: "accepted_link",
+  });
+
+  if (result.ok) {
+    return NextResponse.json(
+      { backfillShare: { id: result.backfillShareId }, sessionCount: result.sessionCount },
+      { status: 201 },
+    );
+  }
+
+  switch (result.reason) {
+    case "link_not_found":
+      return NextResponse.json({ error: "Link not found" }, { status: 404 });
+    case "not_a_party":
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    case "link_not_accepted":
+      return NextResponse.json({ error: "Link is not accepted" }, { status: 400 });
+    // Not an error: everything was already Shared, so there is nothing to create.
+    case "nothing_eligible":
+      return NextResponse.json({ backfillShare: null, sessionCount: 0 });
+  }
+}

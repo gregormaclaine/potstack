@@ -6,6 +6,8 @@ import {
   deleteLinkRequestReceivedNotification,
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
+import { backfillShareParties } from "@/lib/backfillShare";
+import { findEligibleBackfillEntries } from "@/lib/createBackfillShare";
 
 export async function GET(
   _request: NextRequest,
@@ -31,7 +33,17 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  return NextResponse.json({ link, equivalenceCount: link._count.equivalences });
+  // How many Sessions a Backfill Share from this user would hold right now.
+  const parties = backfillShareParties(link, userId);
+  const backfillEligibleCount = parties.ok
+    ? (await findEligibleBackfillEntries(userId, parties.senderPlayerId)).length
+    : 0;
+
+  return NextResponse.json({
+    link,
+    equivalenceCount: link._count.equivalences,
+    backfillEligibleCount,
+  });
 }
 
 export async function PATCH(
