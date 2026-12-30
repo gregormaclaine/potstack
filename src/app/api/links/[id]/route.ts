@@ -6,8 +6,8 @@ import {
   deleteLinkRequestReceivedNotification,
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
-import { backfillShareParties } from "@/lib/backfillShare";
-import { findEligibleBackfillEntries } from "@/lib/createBackfillShare";
+import { backfillShareParties, backfillSharesOnLinkAccept } from "@/lib/backfillShare";
+import { createBackfillShare, findEligibleBackfillEntries } from "@/lib/createBackfillShare";
 
 export async function GET(
   _request: NextRequest,
@@ -81,7 +81,8 @@ export async function PATCH(
   if (body.action === "reject") {
     const updated = await prisma.playerLink.update({
       where: { id: Number(id) },
-      data: { status: "REJECTED" },
+      // The requester's choice to Backfill Share is discarded with the request.
+      data: { status: "REJECTED", backfillShareOnAccept: false },
     });
 
     // Replace the receiver's pending notification with a "rejected by me" one,
@@ -182,6 +183,18 @@ export async function PATCH(
   captureEvent(session.user.name ?? `userId[${userId}]`, "link accepted", {
     link_id: Number(id),
   });
+
+  // The Backfill Shares chosen for this link, each from whatever is eligible now and
+  // each with its own Notification, Push and tracking event. The link is already
+  // accepted, so one that fails is logged, not returned: its sender can still send it
+  // from the accepted link.
+  for (const share of backfillSharesOnLinkAccept(link)) {
+    try {
+      await createBackfillShare({ linkId: link.id, ...share });
+    } catch (error) {
+      console.error(`Backfill Share on accepting link ${link.id} failed`, error);
+    }
+  }
 
   return NextResponse.json({ link: updated });
 }
