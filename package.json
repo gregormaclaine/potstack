@@ -16,6 +16,8 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "force-graph": "^1.51.4",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
     "ml-matrix": "^6.12.2",
     "next": "16.2.3",
     "next-auth": "^5.0.0-beta.30",

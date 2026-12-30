@@ -456,6 +456,133 @@ describe('resolving Players to People', () => {
   });
 });
 
+describe('Playing Clusters', () => {
+  /**
+   * Anna's table (her Players 10 to 12, three Sessions) and Ben's larger table (his Players 20 to 23,
+   * five Sessions), bridged by the single Session Anna recorded with Ben alone.
+   */
+  const twoTables = makeRows({
+    users: [ANNA, BEN],
+    players: [
+      makePlayer(10, 1, 'Dave'),
+      makePlayer(11, 1, 'Eve'),
+      makePlayer(12, 1, 'Fay'),
+      makePlayer(14, 1, 'Benny'),
+      makePlayer(20, 2, 'Gus'),
+      makePlayer(21, 2, 'Hal'),
+      makePlayer(22, 2, 'Ivy'),
+      makePlayer(23, 2, 'Jo'),
+      makePlayer(24, 2, 'Ann'),
+    ],
+    playerLinks: [makeLink(1, 14, 2, 24)],
+    sessions: [
+      makeSession(100, 1, [10, 11, 12]),
+      makeSession(101, 1, [10, 11, 12]),
+      makeSession(102, 1, [10, 11, 12]),
+      makeSession(110, 2, [20, 21, 22, 23]),
+      makeSession(111, 2, [20, 21, 22, 23]),
+      makeSession(112, 2, [20, 21, 22, 23]),
+      makeSession(113, 2, [20, 21, 22, 23]),
+      makeSession(114, 2, [20, 21, 22, 23]),
+      makeSession(120, 1, [14]),
+    ],
+  });
+
+  const membersOf = (payload: PlayingGraphPayload, cluster: number) =>
+    payload.people.filter((p) => p.cluster === cluster).map((p) => p.id);
+
+  it('divides two separate tables joined by one weak bridge into two Playing Clusters', () => {
+    const payload = buildPlayingGraph(twoTables, { minSharedSessions: 1 });
+
+    expect(edgeList(payload)).toContain('user-1~user-2:1');
+    expect(payload.clusters).toHaveLength(2);
+    expect(personById(payload, 'user-1').cluster).not.toBe(personById(payload, 'user-2').cluster);
+    expect(membersOf(payload, personById(payload, 'user-1').cluster)).toEqual([
+      'user-1',
+      'player-10',
+      'player-11',
+      'player-12',
+    ]);
+    expect(membersOf(payload, personById(payload, 'user-2').cluster)).toEqual([
+      'user-2',
+      'player-20',
+      'player-21',
+      'player-22',
+      'player-23',
+    ]);
+  });
+
+  it('numbers the clusters largest first', () => {
+    const payload = buildPlayingGraph(twoTables, { minSharedSessions: 1 });
+
+    expect(payload.clusters.map((c) => c.number)).toEqual([1, 2]);
+    expect(personById(payload, 'user-2').cluster).toBe(1);
+    expect(personById(payload, 'user-1').cluster).toBe(2);
+  });
+
+  it('summarises each cluster with its users, its People and the Sessions two or more members shared', () => {
+    const payload = buildPlayingGraph(
+      {
+        ...twoTables,
+        sessions: [
+          ...twoTables.sessions,
+          // Two members of Ben's cluster: counts. Ben alone: does not.
+          makeSession(130, 2, [20]),
+          makeSession(131, 2, []),
+        ],
+      },
+      { minSharedSessions: 1 },
+    );
+
+    // The bridge Session 120 seats one member of each cluster, so it counts for neither.
+    expect(payload.clusters).toEqual([
+      { number: 1, users: [{ userId: 2, username: 'ben' }], peopleCount: 5, sessionCount: 6 },
+      { number: 2, users: [{ userId: 1, username: 'anna' }], peopleCount: 4, sessionCount: 3 },
+    ]);
+  });
+
+  it('gives identical clusters and numbering whatever order the rows arrive in', () => {
+    // A deterministic shuffle: every list reversed, then rotated.
+    const shuffle = <T,>(items: T[]): T[] => {
+      const reversed = [...items].reverse();
+      const cut = Math.floor(reversed.length / 3);
+      return [...reversed.slice(cut), ...reversed.slice(0, cut)];
+    };
+    const shuffled: PlayingGraphRows = {
+      users: shuffle(twoTables.users),
+      players: shuffle(twoTables.players),
+      playerLinks: shuffle(twoTables.playerLinks),
+      playerEquivalences: shuffle(twoTables.playerEquivalences),
+      sessions: shuffle(twoTables.sessions).map((s) => ({ ...s, playerIds: shuffle(s.playerIds) })),
+    };
+
+    const payload = buildPlayingGraph(twoTables, { minSharedSessions: 1 });
+
+    expect(buildPlayingGraph(shuffled, { minSharedSessions: 1 })).toEqual(payload);
+    expect(buildPlayingGraph(twoTables, { minSharedSessions: 1 })).toEqual(payload);
+  });
+
+  it('puts every Person left on the graph in exactly one cluster, and nobody else in any', () => {
+    // At a minimum of 4 only Ben's table survives pruning.
+    const payload = buildPlayingGraph(twoTables, { minSharedSessions: 4 });
+
+    expect(payload.people.map((p) => [p.id, p.cluster])).toEqual([
+      ['user-2', 1],
+      ['player-20', 1],
+      ['player-21', 1],
+      ['player-22', 1],
+      ['player-23', 1],
+    ]);
+    expect(payload.clusters).toEqual([
+      { number: 1, users: [{ userId: 2, username: 'ben' }], peopleCount: 5, sessionCount: 5 },
+    ]);
+  });
+
+  it('has no clusters when nobody is left on the graph', () => {
+    expect(build({ users: [ANNA] }).clusters).toEqual([]);
+  });
+});
+
 describe('time window', () => {
   const sessionOn = (id: number, userId: number, playerIds: number[], day: string) => ({
     ...makeSession(id, userId, playerIds),
@@ -547,6 +674,25 @@ describe('time window', () => {
     );
 
     expect(edgeList(payload)).toEqual(['user-1~player-10:2']);
+  });
+
+  it('clusters and counts cluster Sessions only inside the window', () => {
+    const payload = build(
+      {
+        users: [ANNA, BEN],
+        players: [makePlayer(10, 1, 'Dave'), makePlayer(20, 2, 'Gus')],
+        sessions: [
+          sessionOn(100, 2, [20], '2024-06-01'),
+          sessionOn(101, 1, [10], '2024-07-01'),
+          sessionOn(102, 1, [10], '2025-02-01'),
+        ],
+      },
+      { minSharedSessions: 1, earliestDate },
+    );
+
+    expect(payload.clusters).toEqual([
+      { number: 1, users: [{ userId: 1, username: 'anna' }], peopleCount: 2, sessionCount: 1 },
+    ]);
   });
 });
 
