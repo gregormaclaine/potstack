@@ -73,11 +73,38 @@ export async function PUT(
     const [entries, sharedSessions] = await Promise.all([
       tx.sessionPlayer.findMany({
         where: { sessionId },
-        select: { id: true, playerId: true, buyIn: true, cashOut: true, profit: true },
+        select: {
+          id: true,
+          playerId: true,
+          buyIn: true,
+          cashOut: true,
+          profit: true,
+          invite: { select: { status: true } },
+          acceptedSession: { select: { id: true } },
+        },
       }),
       tx.acceptedSession.findMany({ where: { sessionId }, select: { userId: true } }),
     ]);
-    const plan = planSessionEdit({ entries, players: body.players ?? [], share: !body.skipInvites });
+    const plan = planSessionEdit({
+      entries: entries.map(({ invite, acceptedSession, ...entry }) => ({
+        ...entry,
+        hasPendingInvite: invite?.status === "PENDING",
+        hasSharedSession: acceptedSession !== null,
+      })),
+      players: body.players ?? [],
+      share: !body.skipInvites,
+    });
+
+    if (plan.withdrawInviteEntryIds.length) {
+      // The edit took these Players' results away, and nobody receives a Session with no
+      // result of their own: their pending Session Invite goes, with the Notification
+      // offering it. One inside a Backfill Share has no Notification of its own.
+      const withdrawn = { sessionPlayerId: { in: plan.withdrawInviteEntryIds }, status: "PENDING" };
+      await tx.notification.deleteMany({
+        where: { type: "session_invite_received", invite: withdrawn },
+      });
+      await tx.sessionInvite.deleteMany({ where: withdrawn });
+    }
 
     if (plan.removeEntryIds.length) {
       // Removing an entry cascades to its Session Invite and Shared Session. The invite's

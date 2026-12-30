@@ -9,6 +9,10 @@ export interface PlayerResult {
 export interface SessionEntry extends PlayerResult {
   id: number;
   playerId: number;
+  /** Whether the entry has a Session Invite not yet answered, alone or in a Backfill Share. */
+  hasPendingInvite: boolean;
+  /** Whether someone already has the entry as a Shared Session. */
+  hasSharedSession: boolean;
 }
 
 /** A Player as the edit form submits them. */
@@ -25,6 +29,12 @@ export interface SessionEditPlan {
   add: Array<PlayerResult & { playerId: number }>;
   /** Entries of Players no longer in the Session. */
   removeEntryIds: number[];
+  /**
+   * Entries whose pending Session Invite is withdrawn because the edit took their result
+   * away: nobody receives a Session with no result of their own. An entry someone already
+   * has as a Shared Session is left as it is.
+   */
+  withdrawInviteEntryIds: number[];
   /** Players to Share the Session with: only the ones new to it, so no Session Invite is sent twice. */
   sharePlayerIds: number[];
 }
@@ -33,6 +43,11 @@ export function resultOf(player: SubmittedPlayer): PlayerResult {
   const buyIn = player.buyIn ?? null;
   const cashOut = player.cashOut ?? null;
   return { buyIn, cashOut, profit: buyIn != null && cashOut != null ? cashOut - buyIn : null };
+}
+
+/** Whether a result is recorded: both figures are known. */
+function isRecorded(result: PlayerResult): boolean {
+  return result.buyIn !== null && result.cashOut !== null;
 }
 
 /**
@@ -47,7 +62,13 @@ export function planSessionEdit(edit: {
   share: boolean;
 }): SessionEditPlan {
   const entryByPlayerId = new Map(edit.entries.map(entry => [entry.playerId, entry]));
-  const plan: SessionEditPlan = { update: [], add: [], removeEntryIds: [], sharePlayerIds: [] };
+  const plan: SessionEditPlan = {
+    update: [],
+    add: [],
+    removeEntryIds: [],
+    withdrawInviteEntryIds: [],
+    sharePlayerIds: [],
+  };
 
   const seen = new Set<number>();
   for (const player of edit.players) {
@@ -57,7 +78,17 @@ export function planSessionEdit(edit: {
     const result = resultOf(player);
     if (!entry) {
       plan.add.push({ playerId: player.playerId, ...result });
-    } else if (
+      continue;
+    }
+    if (
+      isRecorded(entry) &&
+      !isRecorded(result) &&
+      entry.hasPendingInvite &&
+      !entry.hasSharedSession
+    ) {
+      plan.withdrawInviteEntryIds.push(entry.id);
+    }
+    if (
       result.buyIn !== entry.buyIn ||
       result.cashOut !== entry.cashOut ||
       result.profit !== entry.profit
