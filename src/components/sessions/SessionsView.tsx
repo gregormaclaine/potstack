@@ -139,12 +139,12 @@ type Group =
 interface SessionsViewProps {
   sessions: UnifiedSession[];
   initialEvents: PokerEvent[];
-  total: number;
+  totalCount: number;
   page: number;
   totalPages: number;
 }
 
-export default function SessionsView({ sessions, initialEvents, total, page, totalPages }: SessionsViewProps) {
+export default function SessionsView({ sessions, initialEvents, totalCount, page, totalPages }: SessionsViewProps) {
   const router = useRouter();
   const [events, setEvents] = useState<PokerEvent[]>(initialEvents);
   const [collapsedEvents, setCollapsedEvents] = useState<Set<number>>(new Set());
@@ -276,9 +276,6 @@ export default function SessionsView({ sessions, initialEvents, total, page, tot
     }
   }
 
-  const acceptedCount = sessions.filter((s) => s.source === "accepted").length;
-  const totalDisplay = total + acceptedCount;
-
   const header = (
     <div className="mb-6 flex items-center justify-between">
       <h1 className="text-2xl font-bold text-zinc-100">Sessions</h1>
@@ -307,7 +304,7 @@ export default function SessionsView({ sessions, initialEvents, total, page, tot
     />
   );
 
-  if (sessions.length === 0 && events.length === 0) {
+  if (totalCount === 0) {
     return (
       <>
         {header}
@@ -325,7 +322,7 @@ export default function SessionsView({ sessions, initialEvents, total, page, tot
   return (
     <>
       {header}
-      <p className="mb-3 text-sm text-zinc-500">{totalDisplay} session{totalDisplay !== 1 ? "s" : ""}</p>
+      <p className="mb-3 text-sm text-zinc-500">{totalCount} session{totalCount !== 1 ? "s" : ""}</p>
 
       <div className="flex flex-col gap-3">
         {groups.map((group, i) => {

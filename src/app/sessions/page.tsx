@@ -3,28 +3,29 @@ import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import PageWrapper from '@/components/layout/PageWrapper';
 import SessionsView from '@/components/sessions/SessionsView';
-import { fetchPagedForUser } from '@/lib/unified-session';
+import { listSessions, parseSessionCriteria, type SessionQueryParams } from '@/lib/session-filtering';
+import { fetchAllForUser } from '@/lib/unified-session';
 import type { PokerEvent } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<SessionQueryParams>;
 }
 
 export default async function SessionsPage({ searchParams }: PageProps) {
   const userSession = await auth();
   const userId = Number(userSession!.user!.id);
 
-  const { page: pageParam } = await searchParams;
-  const page = Math.max(1, Number(pageParam ?? '1'));
-  const limit = 20;
+  const criteria = parseSessionCriteria(await searchParams);
 
-  const [{ sessions, total }, rawEvents, pendingInviteCount] = await Promise.all([
-    fetchPagedForUser(userId, page, limit),
+  const [allSessions, rawEvents, pendingInviteCount] = await Promise.all([
+    fetchAllForUser(userId),
     prisma.event.findMany({ where: { userId }, orderBy: { startDate: 'desc' } }),
     prisma.sessionInvite.count({ where: { inviteeId: userId, status: 'PENDING' } }),
   ]);
+
+  const { sessions, totalCount, page, totalPages } = listSessions(allSessions, criteria);
 
   const events: PokerEvent[] = rawEvents.map(e => ({
     id: e.id,
@@ -55,9 +56,9 @@ export default async function SessionsPage({ searchParams }: PageProps) {
       <SessionsView
         sessions={sessions}
         initialEvents={events}
-        total={total}
+        totalCount={totalCount}
         page={page}
-        totalPages={Math.ceil(total / limit)}
+        totalPages={totalPages}
       />
     </PageWrapper>
   );
