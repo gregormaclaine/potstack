@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
 import NotificationsFeed from "@/components/invites/NotificationsFeed";
+import PushCard from "@/components/invites/PushCard";
 import type { NotificationRow, NotificationData, NotificationType } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,7 @@ export default async function InvitesPage() {
   return (
     <PageWrapper>
       <h1 className="mb-6 text-2xl font-bold text-zinc-100">Notifications</h1>
+      <PushCard />
       <NotificationsFeed notifications={notifications} myPlayers={myPlayers} isAdmin={(session!.user!.isAdmin ?? false) || (session!.isImpersonating ?? false)} />
     </PageWrapper>
   );
