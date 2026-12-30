@@ -39,6 +39,11 @@ export type PlayingGraphRows = {
 export type PlayingGraphOptions = {
   /** Edges with fewer shared Sessions are pruned. Defaults to 2. */
   minSharedSessions?: number;
+  /**
+   * The start of the time window. Sessions dated before it are ignored everywhere; one dated
+   * exactly on it counts. Omitted or null means all time. The caller works it out from the clock.
+   */
+  earliestDate?: Date | null;
 };
 
 export type PlayingGraphPerson = {
@@ -91,6 +96,11 @@ export type PlayingGraphPayload = {
 
 export const DEFAULT_MIN_SHARED_SESSIONS = 2;
 
+/** The time windows the page offers. The route turns one into an earliest date. */
+export const PLAYING_GRAPH_WINDOWS = ["all", "12m", "90d"] as const;
+export type PlayingGraphWindow = (typeof PLAYING_GRAPH_WINDOWS)[number];
+export const DEFAULT_PLAYING_GRAPH_WINDOW: PlayingGraphWindow = "all";
+
 const ACCEPTED = "ACCEPTED";
 
 type Person = PlayingGraphPerson & { order: number };
@@ -116,7 +126,12 @@ export function buildPlayingGraph(
   const minSharedSessions = options.minSharedSessions ?? DEFAULT_MIN_SHARED_SESSIONS;
 
   const resolution = resolvePeople(rows);
-  const { pairs } = countAttendance(rows.sessions, resolution);
+  const earliest = options.earliestDate?.getTime();
+  const sessions =
+    earliest === undefined
+      ? rows.sessions
+      : rows.sessions.filter((session) => session.date.getTime() >= earliest);
+  const { pairs } = countAttendance(sessions, resolution);
 
   // Prune light edges first, then drop the People that leaves with no edge.
   const kept = pairs.filter((pair) => pair.sharedSessions >= minSharedSessions);
