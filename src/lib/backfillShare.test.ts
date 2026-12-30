@@ -230,7 +230,30 @@ describe('backfillShareReviewList', () => {
         profit: 30,
         ticked: true,
         alreadyShared: false,
+        likelyDuplicate: false,
       },
+    ]);
+  });
+
+  /** The recipient's Player standing for the sender, and another of their Players. */
+  const SENDER_AS_PLAYER = 7;
+  const SOMEONE_ELSE = 8;
+
+  /** One of the recipient's Owned Sessions, with the Players in it. */
+  function owned(date: string, playerIds: number[]) {
+    return { date: new Date(date), playerIds };
+  }
+
+  it('flags a Session when the recipient has an Owned Session on the same date with their Player for the sender, and starts it unticked', () => {
+    const rows = backfillShareReviewList(
+      [reviewable(1, '2026-03-14T00:00:00Z'), reviewable(2, '2026-01-10T00:00:00Z')],
+      [],
+      { playerForSenderId: SENDER_AS_PLAYER, ownedSessions: [owned('2026-01-10T00:00:00Z', [SOMEONE_ELSE, SENDER_AS_PLAYER])] },
+    );
+
+    expect(rows.map(({ inviteId, ticked, likelyDuplicate }) => ({ inviteId, ticked, likelyDuplicate }))).toEqual([
+      { inviteId: 1, ticked: true, likelyDuplicate: false },
+      { inviteId: 2, ticked: false, likelyDuplicate: true },
     ]);
   });
 
