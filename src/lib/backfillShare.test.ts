@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   answerBackfillShare,
   backfillShareParties,
+  backfillShareReviewList,
   backfillSharesOnLinkAccept,
   canAnswerBackfillShare,
   eligibleForBackfillShare,
@@ -166,6 +167,90 @@ describe('answerBackfillShare', () => {
       declined: [],
       summary: { acceptedCount: 0, totalCount: 0 },
     });
+  });
+});
+
+describe('backfillShareReviewList', () => {
+  /** A pending Session Invite in the Backfill Share, with what the recipient reviews it by. */
+  function reviewable(inviteId: number, date: string) {
+    return {
+      inviteId,
+      sessionId: inviteId + 1000,
+      date: new Date(date),
+      location: 'The Vic',
+      buyIn: 50,
+      cashOut: 80,
+      profit: 30,
+    };
+  }
+
+  it("lists each Session with its date, location and the recipient's result, ticked", () => {
+    const session = reviewable(1, '2026-03-14T19:00:00Z');
+
+    expect(backfillShareReviewList([session])).toEqual([
+      {
+        inviteId: 1,
+        sessionId: 1001,
+        date: new Date('2026-03-14T19:00:00Z'),
+        location: 'The Vic',
+        buyIn: 50,
+        cashOut: 80,
+        profit: 30,
+        ticked: true,
+        alreadyShared: false,
+      },
+    ]);
+  });
+
+  it('lists the most recent Session first', () => {
+    const rows = backfillShareReviewList([
+      reviewable(1, '2026-01-10T19:00:00Z'),
+      reviewable(2, '2026-03-14T19:00:00Z'),
+      reviewable(3, '2025-11-02T19:00:00Z'),
+    ]);
+
+    expect(rows.map(row => row.inviteId)).toEqual([2, 1, 3]);
+  });
+
+  it('starts a Session the recipient already has as a Shared Session unticked, since it cannot be accepted twice', () => {
+    const rows = backfillShareReviewList(
+      [reviewable(1, '2026-03-14T19:00:00Z'), reviewable(2, '2026-01-10T19:00:00Z')],
+      [1002],
+    );
+
+    expect(rows.map(({ inviteId, ticked, alreadyShared }) => ({ inviteId, ticked, alreadyShared }))).toEqual([
+      { inviteId: 1, ticked: true, alreadyShared: false },
+      { inviteId: 2, ticked: false, alreadyShared: true },
+    ]);
+  });
+
+  it('has no row for a Session deleted since the Backfill Share was sent', () => {
+    // Session Invite 2 went with its Session, so it is no longer among the pending ones.
+    const rows = backfillShareReviewList([
+      reviewable(1, '2026-03-14T19:00:00Z'),
+      reviewable(3, '2026-01-10T19:00:00Z'),
+    ]);
+
+    expect(rows.map(row => row.sessionId)).toEqual([1001, 1003]);
+  });
+
+  it('is empty once every Session in the Backfill Share has been deleted', () => {
+    expect(backfillShareReviewList([])).toEqual([]);
+  });
+
+  it('accepts everything but the rows the recipient unticked, when answered with what is left ticked', () => {
+    const rows = backfillShareReviewList([
+      reviewable(1, '2026-03-14T19:00:00Z'),
+      reviewable(2, '2026-02-20T19:00:00Z'),
+      reviewable(3, '2026-01-10T19:00:00Z'),
+    ]);
+    const stillTicked = rows.filter(row => row.ticked && row.inviteId !== 2).map(row => row.inviteId);
+
+    const answer = answerBackfillShare(rows, stillTicked);
+
+    expect(answer.accepted.map(invite => invite.inviteId)).toEqual([1, 3]);
+    expect(answer.declined.map(invite => invite.inviteId)).toEqual([2]);
+    expect(answer.summary).toEqual({ acceptedCount: 2, totalCount: 3 });
   });
 });
 
