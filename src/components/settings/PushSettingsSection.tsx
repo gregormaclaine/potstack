@@ -1,17 +1,8 @@
 "use client";
 
 import { clsx } from "clsx";
+import PushExplanation from "@/components/ui/PushExplanation";
 import { usePushDevice } from "@/hooks/usePushDevice";
-import type { PushState } from "@/lib/pushDevice";
-
-const EXPLANATIONS: Record<Exclude<PushState, "on" | "off">, string> = {
-  unsupported:
-    "This browser can't receive Pushes. On iPhone and iPad, Push needs iOS 16.4 or later.",
-  "not-installed":
-    "On iPhone and iPad, Push only works in the Installed App. Tap the Share button, choose Add to Home Screen, then open PotStack from there and turn Push on.",
-  denied:
-    "Notifications are blocked for PotStack on this device. Allow them in your device or browser settings, then come back here to turn Push on.",
-};
 
 export default function PushSettingsSection() {
   const { state, busy, error, enable, disable } = usePushDevice();
@@ -31,11 +22,9 @@ export default function PushSettingsSection() {
             <p id="push-switch-label" className="text-sm font-medium text-zinc-200">
               Push on this device
             </p>
-            <p id="push-switch-description" className="mt-0.5 text-xs text-zinc-500">
-              {switchable
-                ? "Get your Notifications on this device, even when PotStack is closed"
-                : EXPLANATIONS[state]}
-            </p>
+            <div id="push-switch-description" className="mt-0.5 text-xs text-zinc-500">
+              <PushExplanation state={state} />
+            </div>
           </div>
           {switchable && (
             <button
