@@ -11,10 +11,11 @@ import Modal from "@/components/ui/Modal";
 import EventModal from "@/components/events/EventModal";
 import EventHeader from "@/components/events/EventHeader";
 import { getEventColor } from "@/components/events/eventColors";
-import { GROUP_COLORS } from "@/components/players/PlayerList";
+import { getGroupColor } from "@/components/players/PlayerList";
+import type { PlayerOption } from "@/components/players/PlayerMultiSelect";
 import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/breakdowns";
 import { formatDate } from "@/lib/formatters";
-import { editSessionHref, hasActiveFilters, sessionsHref, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
+import { editSessionHref, hasActiveFilters, isInEvent, sessionsHref, UNGROUPED_PARAM, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import type { UnifiedSession, PlayerGroup, PokerEvent } from "@/types";
 import SearchSnippets from "./SearchSnippets";
@@ -30,7 +31,7 @@ function GroupChip({ group }: { group: SessionGroupLabel }) {
       </span>
     );
   }
-  const c = GROUP_COLORS[group.color] ?? GROUP_COLORS.zinc;
+  const c = getGroupColor(group.color);
   return (
     <span className={clsx("inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium", c.bg, c.text)}>
       {group.name}
@@ -83,7 +84,7 @@ function SessionRow({ session, searchText, onEdit, onDelete, onRemove }: {
           if (groups.length === 0) return null;
           return (
             <div className="mt-1 flex flex-wrap gap-1">
-              {groups.map((g: SessionGroupLabel) => <GroupChip key={g.id ?? "ungrouped"} group={g} />)}
+              {groups.map((g: SessionGroupLabel) => <GroupChip key={g.id ?? UNGROUPED_PARAM} group={g} />)}
             </div>
           );
         })()}
@@ -150,7 +151,7 @@ interface SessionsViewProps {
   result: SessionListResult;
   initialEvents: PokerEvent[];
   /** The user's own Players, offered by the Player filter. */
-  players: { id: number; name: string }[];
+  players: PlayerOption[];
   playerGroups: PlayerGroup[];
 }
 
@@ -233,21 +234,14 @@ export default function SessionsView({ criteria, result, initialEvents, players,
     });
   }
 
-  // Assign owned sessions to their matching event; accepted sessions always ungrouped.
-  // A filtered list is flat, so nothing is assigned.
+  // Put each Owned Session under the first Event it falls inside; Shared Sessions always stand alone.
+  // A filtered list is flat, so there every session stands alone.
   const eventSessions = new Map<number, UnifiedSession[]>();
-  const ungroupedSessions: UnifiedSession[] = [];
+  const standaloneSessions: UnifiedSession[] = [];
 
   for (const session of sessions) {
     if (!isFiltered && session.source === "owned") {
-      const sessionDate = new Date(session.date);
-      const matchedEvent = events.find((e) => {
-        const start = new Date(e.startDate);
-        const end = new Date(e.endDate);
-        start.setHours(0, 0, 0, 0);
-        end.setHours(23, 59, 59, 999);
-        return sessionDate >= start && sessionDate <= end;
-      });
+      const matchedEvent = events.find((e) => isInEvent(session, e));
       if (matchedEvent) {
         const list = eventSessions.get(matchedEvent.id) ?? [];
         list.push(session);
@@ -255,7 +249,7 @@ export default function SessionsView({ criteria, result, initialEvents, players,
         continue;
       }
     }
-    ungroupedSessions.push(session);
+    standaloneSessions.push(session);
   }
 
   // Build chronological item list (desc)
@@ -268,7 +262,7 @@ export default function SessionsView({ criteria, result, initialEvents, players,
         sessions: eventSessions.get(event.id) ?? [],
         sortDate: new Date(event.startDate).getTime(),
       })),
-    ...ungroupedSessions.map((session): RenderItem => ({
+    ...standaloneSessions.map((session): RenderItem => ({
       kind: "session",
       session,
       sortDate: new Date(session.date).getTime(),

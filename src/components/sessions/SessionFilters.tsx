@@ -2,10 +2,11 @@
 
 import clsx from 'clsx';
 import { getEventColor } from '@/components/events/eventColors';
-import { GROUP_COLORS } from '@/components/players/PlayerList';
-import PlayerMultiSelect from '@/components/players/PlayerMultiSelect';
+import { getGroupColor } from '@/components/players/PlayerList';
+import PlayerMultiSelect, { type PlayerOption } from '@/components/players/PlayerMultiSelect';
+import { FILTER_CHIP_CLASS, FILTER_CHIP_REMOVE_CLASS } from '@/components/ui/filterClasses';
 import { formatDate } from '@/lib/formatters';
-import { hasActiveFilters } from '@/lib/session-filtering';
+import { hasActiveFilters, UNGROUPED_PARAM } from '@/lib/session-filtering';
 import type { PlayerGroup, PokerEvent } from '@/types';
 import EventFilter from './EventFilter';
 import PlayerGroupFilter from './PlayerGroupFilter';
@@ -23,7 +24,7 @@ interface FilterChip {
 
 interface SessionFiltersProps extends SessionFilterState {
   events: PokerEvent[];
-  players: { id: number; name: string }[];
+  players: PlayerOption[];
   playerGroups: PlayerGroup[];
 }
 
@@ -53,9 +54,9 @@ export default function SessionFilters({
   for (const id of playerGroupIds) {
     const group = playerGroups.find(g => g.id === id);
     chips.push({
-      key: `player-group-${id ?? 'ungrouped'}`,
+      key: `player-group-${id ?? UNGROUPED_PARAM}`,
       label: id === null ? 'Ungrouped' : (group?.name ?? 'Player Group'),
-      dotClass: group && (GROUP_COLORS[group.color] ?? GROUP_COLORS.zinc).bg,
+      dotClass: group && getGroupColor(group.color).bg,
       onRemove: () => changePlayerGroups(playerGroupIds.filter(other => other !== id)),
     });
   }
@@ -91,6 +92,7 @@ export default function SessionFilters({
         {/* Filter controls. */}
         {players.length > 0 && (
           <PlayerMultiSelect
+            label='Players'
             players={players}
             selectedIds={criteria.playerIds ?? []}
             onChange={ids => change({ playerIds: ids.length > 0 ? ids : undefined })}
@@ -123,7 +125,7 @@ export default function SessionFilters({
           {chips.map(chip => (
             <span
               key={chip.key}
-              className='flex max-w-full items-center gap-1 rounded-full border border-zinc-600 bg-zinc-800 py-1 pl-3 pr-1.5 text-xs text-zinc-300'
+              className={clsx(FILTER_CHIP_CLASS, 'max-w-full')}
             >
               {chip.dotClass && <span className={clsx('h-2 w-2 shrink-0 rounded-full', chip.dotClass)} />}
               <span className='truncate'>{chip.label}</span>
@@ -131,7 +133,7 @@ export default function SessionFilters({
                 type='button'
                 aria-label={`Remove filter ${chip.label}`}
                 onClick={chip.onRemove}
-                className='ml-1 text-zinc-500 transition-colors hover:text-red-400'
+                className={FILTER_CHIP_REMOVE_CLASS}
               >
                 ×
               </button>

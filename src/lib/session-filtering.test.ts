@@ -554,6 +554,10 @@ describe('date range in the query parameters', () => {
     ['2026-13-01'],
     ['2026-02-30'],
     ['2026-03-01T00:00:00.000Z'],
+    // What a date input passes through while the year 2026 is typed.
+    ['0002-03-01'],
+    ['0020-03-01'],
+    ['0202-03-01'],
   ])('is no filter when a date is %j', date => {
     expect(hasActiveFilters(parseSessionCriteria({ from: date, to: date }))).toBe(false);
   });

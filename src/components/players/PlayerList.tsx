@@ -24,10 +24,14 @@ export const GROUP_COLORS: Record<string, { bg: string; text: string; border: st
   orange:  { bg: "bg-orange-700",  text: "text-orange-100",  border: "border-orange-600" },
 };
 
+export function getGroupColor(color: string) {
+  return GROUP_COLORS[color] ?? GROUP_COLORS.zinc;
+}
+
 const COLOR_KEYS = Object.keys(GROUP_COLORS);
 
 function GroupChip({ group }: { group: PlayerGroup }) {
-  const c = GROUP_COLORS[group.color] ?? GROUP_COLORS.zinc;
+  const c = getGroupColor(group.color);
   return (
     <span className={clsx("inline-flex items-center rounded px-2 py-0.5 text-xs font-medium", c.bg, c.text)}>
       {group.name}

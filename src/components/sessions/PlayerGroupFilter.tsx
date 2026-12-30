@@ -1,9 +1,11 @@
 'use client';
 
 import clsx from 'clsx';
-import { GROUP_COLORS } from '@/components/players/PlayerList';
+import { getGroupColor } from '@/components/players/PlayerList';
+import { FILTER_TRIGGER_CLASS, filterOptionClass } from '@/components/ui/filterClasses';
+import { usePopover } from '@/hooks/usePopover';
+import { UNGROUPED_PARAM } from '@/lib/session-filtering';
 import type { PlayerGroup } from '@/types';
-import { usePopover } from './usePopover';
 
 interface PlayerGroupFilterProps {
   playerGroups: PlayerGroup[];
@@ -19,7 +21,7 @@ export default function PlayerGroupFilter({ playerGroups, selectedIds, onChange 
     ...playerGroups.map(group => ({
       id: group.id,
       name: group.name,
-      dotClass: (GROUP_COLORS[group.color] ?? GROUP_COLORS.zinc).bg,
+      dotClass: getGroupColor(group.color).bg,
     })),
     { id: null, name: 'Ungrouped', dotClass: 'border border-dashed border-zinc-500' },
   ];
@@ -34,7 +36,7 @@ export default function PlayerGroupFilter({ playerGroups, selectedIds, onChange 
         type='button'
         aria-expanded={open}
         onClick={() => setOpen(isOpen => !isOpen)}
-        className='flex items-center gap-2 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500'
+        className={FILTER_TRIGGER_CLASS}
       >
         <span>Player Groups{selectedIds.length > 0 && ` (${selectedIds.length})`}</span>
         <span aria-hidden className='text-zinc-500'>▾</span>
@@ -44,15 +46,12 @@ export default function PlayerGroupFilter({ playerGroups, selectedIds, onChange 
           {options.map(option => {
             const isSelected = selectedIds.includes(option.id);
             return (
-              <li key={option.id ?? 'ungrouped'}>
+              <li key={option.id ?? UNGROUPED_PARAM}>
                 <button
                   type='button'
                   aria-pressed={isSelected}
                   onClick={() => toggle(option.id)}
-                  className={clsx(
-                    'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-zinc-800',
-                    isSelected ? 'font-medium text-zinc-100' : 'text-zinc-300',
-                  )}
+                  className={filterOptionClass(isSelected)}
                 >
                   <span className={clsx('h-2 w-2 shrink-0 rounded-full', option.dotClass)} />
                   <span className='truncate'>{option.name}</span>

@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo } from "react";
+import { FILTER_CHIP_CLASS, FILTER_CHIP_REMOVE_CLASS } from "@/components/ui/filterClasses";
+import { usePopover } from "@/hooks/usePopover";
 
-interface PlayerOption {
+export interface PlayerOption {
   id: number;
   name: string;
 }
@@ -14,6 +16,8 @@ interface PlayerMultiSelectProps {
   onChange: (selectedIds: number[]) => void;
   /** Players not to offer as options. Selected Players are always left out. */
   excludeIds?: number[];
+  /** Text of the button that opens the picker. */
+  label?: string;
 }
 
 export default function PlayerMultiSelect({
@@ -21,10 +25,10 @@ export default function PlayerMultiSelect({
   selectedIds,
   onChange,
   excludeIds,
+  label = "+ Add players",
 }: PlayerMultiSelectProps) {
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const pickerRef = useRef<HTMLDivElement>(null);
+  const { open, setOpen, containerRef } = usePopover(() => setQuery(""));
 
   const options = useMemo(() => {
     const unavailable = new Set([...selectedIds, ...(excludeIds ?? [])]);
@@ -33,19 +37,6 @@ export default function PlayerMultiSelect({
       .filter((p) => !unavailable.has(p.id) && p.name.toLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [players, selectedIds, excludeIds, query]);
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return;
-    function handleClick(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setQuery("");
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [open]);
 
   function add(id: number) {
     onChange([...selectedIds, id]);
@@ -63,25 +54,27 @@ export default function PlayerMultiSelect({
         const p = players.find((pl) => pl.id === id);
         if (!p) return null;
         return (
-          <span key={id} className="flex items-center gap-1 rounded-full border border-zinc-600 bg-zinc-800 pl-3 pr-1.5 py-1 text-xs text-zinc-300">
+          <span key={id} className={FILTER_CHIP_CLASS}>
             {p.name}
             <button
               type="button"
+              aria-label={`Remove ${p.name}`}
               onClick={() => remove(id)}
-              className="ml-1 text-zinc-500 hover:text-red-400 transition-colors"
+              className={FILTER_CHIP_REMOVE_CLASS}
             >
               ×
             </button>
           </span>
         );
       })}
-      <div ref={pickerRef} className="relative">
+      <div ref={containerRef} className="relative">
         <button
           type="button"
+          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className="flex items-center gap-1.5 rounded-full border border-dashed border-zinc-600 px-3 py-1 text-xs text-zinc-500 hover:border-zinc-400 hover:text-zinc-300 transition-colors"
         >
-          + Add players
+          {label}
         </button>
         {open && (
           <div className="absolute left-0 top-8 z-20 w-56 rounded-lg border border-zinc-700 bg-zinc-900 shadow-lg">

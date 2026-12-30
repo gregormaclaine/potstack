@@ -1,7 +1,7 @@
 'use client';
 
 import Input from '@/components/ui/Input';
-import { useDebouncedDraft } from './useDebouncedDraft';
+import { useDebouncedDraft } from '@/hooks/useDebouncedDraft';
 
 interface SessionSearchBoxProps {
   /** The search currently applied, if any. */
