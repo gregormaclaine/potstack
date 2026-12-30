@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  editSessionHref,
   getSearchSnippets,
   hasActiveFilters,
   listSessions,
+  parseReturnTarget,
   parseSessionCriteria,
   sessionsHref,
 } from '@/lib/session-filtering';
@@ -277,6 +279,45 @@ describe('sessions page URL', () => {
       expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)))).toEqual(criteria);
     },
   );
+});
+
+describe('returning from editing a Session', () => {
+  /** The return target the edit page would read from an edit link. */
+  const returnTargetOf = (href: string) =>
+    parseReturnTarget(new URL(href, 'http://localhost').searchParams.get('returnTo') ?? undefined);
+
+  it('links to the edit page of the Session', () => {
+    expect(new URL(editSessionHref(7, '/sessions?q=vic&page=2'), 'http://localhost').pathname).toBe('/sessions/7/edit');
+  });
+
+  it.each([
+    '/sessions',
+    '/sessions?page=3',
+    '/sessions?q=Tom+%26+Sarah+%2B+50%25+%231&page=2',
+    '/sessions?some-later-filter=1%2C2&page=2',
+  ])('comes back to the list it was opened from: %s', listHref => {
+    expect(returnTargetOf(editSessionHref(7, listHref))).toBe(listHref);
+  });
+
+  it.each([
+    [undefined],
+    [''],
+    [[]],
+    ['https://evil.example/sessions'],
+    ['//evil.example/sessions?page=2'],
+    ['/\\\\evil.example/sessions'],
+    ['javascript:alert(1)//sessions?'],
+    [' /sessions?page=2'],
+    ['sessions?page=2'],
+    ['/dashboard'],
+    ['/sessionsevil'],
+    ['/sessions/7'],
+    ['/sessions/../dashboard'],
+    ['/dashboard?next=/sessions?page=2'],
+    [['https://evil.example', '/sessions?page=2']],
+  ])('falls back to the plain sessions page when the return target is %j', value => {
+    expect(parseReturnTarget(value)).toBe('/sessions');
+  });
 });
 
 describe('whether any filter is active', () => {

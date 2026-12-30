@@ -14,7 +14,7 @@ import { getEventColor } from "@/components/events/eventColors";
 import { GROUP_COLORS } from "@/components/players/PlayerList";
 import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/breakdowns";
 import { formatDate } from "@/lib/formatters";
-import { hasActiveFilters, sessionsHref, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
+import { editSessionHref, hasActiveFilters, sessionsHref, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import type { UnifiedSession, PokerEvent } from "@/types";
 import SearchSnippets from "./SearchSnippets";
@@ -175,7 +175,7 @@ export default function SessionsView({ criteria, result, initialEvents }: Sessio
 
   function handleEditSession(sessionId: number) {
     sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
-    router.push(`/sessions/${sessionId}/edit?page=${page}`);
+    router.push(editSessionHref(sessionId, sessionsHref({ ...criteria, page })));
   }
 
   async function confirmDelete(id: number) {
