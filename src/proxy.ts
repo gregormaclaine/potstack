@@ -11,6 +11,6 @@ export default NextAuth(authConfig).auth;
 // a 401 rather than a redirect to the login page.
 export const config = {
   matcher: [
-    "/((?!api/auth|_next/static|_next/image|favicon.ico|(?:manifest\\.webmanifest|sw\\.js|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|icon\\.svg|api/push-devices)$).*)",
+    "/((?!api/auth|_next/static|_next/image|favicon.ico|(?:manifest\\.webmanifest|sw\\.js|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|icon-maskable-512\\.png|icon\\.svg|api/push-devices)$).*)",
   ],
 };
