@@ -36,6 +36,12 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     case "link_not_accepted":
       return NextResponse.json({ error: "Link is not accepted" }, { status: 400 });
+    // Other requests kept changing what is eligible while this one was writing.
+    case "conflict":
+      return NextResponse.json(
+        { error: "These sessions changed while they were being shared. Try again." },
+        { status: 409 },
+      );
     // Not an error: everything was already Shared, so there is nothing to create.
     case "nothing_eligible":
       return NextResponse.json({ backfillShare: null, sessionCount: 0 });

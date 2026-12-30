@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { createNotification } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
+import { retryOnConstraintConflict } from "@/lib/constraintConflict";
 import {
   backfillShareParties,
   eligibleBackfillShareCounts,
@@ -82,7 +83,7 @@ export async function countEligibleBackfillEntriesByPlayer(
 
 export type CreateBackfillShareResult =
   | { ok: true; backfillShareId: number; sessionCount: number }
-  | { ok: false; reason: "link_not_found" | "link_not_accepted" | "not_a_party" | "nothing_eligible" };
+  | { ok: false; reason: "link_not_found" | "link_not_accepted" | "not_a_party" | "nothing_eligible" | "conflict" };
 
 interface CreateBackfillShareArgs {
   linkId: number;
@@ -121,27 +122,33 @@ export async function createBackfillShare({
   if (!parties.ok) return parties;
   const { senderPlayerId, recipientUserId } = parties;
 
-  // Eligibility is read inside the transaction that writes the Session Invites. If two
-  // requests race, the unique Session Invite per entry fails the second one whole.
-  const created = await prisma.$transaction(async (tx) => {
-    const eligible = await findEligibleBackfillEntries(senderUserId, senderPlayerId, tx);
-    if (eligible.length === 0) return null;
+  // Eligibility is read inside the transaction that writes the Session Invites. A request
+  // racing this one (another Backfill Share, a manual Share, a Session edit or delete) can
+  // take an entry in between: the unique Session Invite per entry then fails the whole
+  // write, which is run again from what is eligible by then.
+  const attempt = await retryOnConstraintConflict(() =>
+    prisma.$transaction(async (tx) => {
+      const eligible = await findEligibleBackfillEntries(senderUserId, senderPlayerId, tx);
+      if (eligible.length === 0) return null;
 
-    const backfillShare = await tx.backfillShare.create({
-      data: { linkId, senderId: senderUserId, recipientId: recipientUserId },
-      select: { id: true },
-    });
-    await tx.sessionInvite.createMany({
-      data: eligible.map((entry) => ({
-        sessionId: entry.sessionId,
-        sessionPlayerId: entry.sessionPlayerId,
-        linkId,
-        inviteeId: recipientUserId,
-        backfillShareId: backfillShare.id,
-      })),
-    });
-    return { backfillShareId: backfillShare.id, sessionCount: eligible.length };
-  });
+      const backfillShare = await tx.backfillShare.create({
+        data: { linkId, senderId: senderUserId, recipientId: recipientUserId },
+        select: { id: true },
+      });
+      await tx.sessionInvite.createMany({
+        data: eligible.map((entry) => ({
+          sessionId: entry.sessionId,
+          sessionPlayerId: entry.sessionPlayerId,
+          linkId,
+          inviteeId: recipientUserId,
+          backfillShareId: backfillShare.id,
+        })),
+      });
+      return { backfillShareId: backfillShare.id, sessionCount: eligible.length };
+    }),
+  );
+  if (!attempt.ok) return { ok: false, reason: "conflict" };
+  const created = attempt.value;
   if (!created) return { ok: false, reason: "nothing_eligible" };
 
   // One Notification for the whole Backfill Share: its Session Invites get none of their own.

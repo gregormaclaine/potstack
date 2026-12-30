@@ -4,6 +4,7 @@ import {
   deleteBackfillShareReceivedNotification,
 } from "@/lib/createNotification";
 import { computeAndSaveBreakdownStats } from "@/lib/computeBreakdownStats";
+import { retryOnConstraintConflict } from "@/lib/constraintConflict";
 import {
   answerBackfillShare,
   canAnswerBackfillShare,
@@ -12,7 +13,7 @@ import {
 
 export type RecordBackfillShareAnswerResult =
   | { ok: true; acceptedCount: number; declinedCount: number; totalCount: number }
-  | { ok: false; reason: "not_found" | "not_recipient" | "already_answered" };
+  | { ok: false; reason: "not_found" | "not_recipient" | "already_answered" | "conflict" };
 
 interface RecordBackfillShareAnswerArgs {
   backfillShareId: number;
@@ -51,62 +52,69 @@ export async function recordBackfillShareAnswer({
   );
   if (!allowed.ok) return allowed;
 
-  const summary = await prisma.$transaction(async (tx) => {
-    // Claiming the Backfill Share first makes a second, concurrent answer wait here and
-    // then find it already answered.
-    const claimed = await tx.backfillShare.updateMany({
-      where: { id: backfillShareId, status: "PENDING" },
-      data: { status: "ANSWERED" },
-    });
-    if (claimed.count === 0) return null;
-
-    // A Session deleted by its owner took its Session Invite with it, so it is not here.
-    const pendingInvites = await tx.sessionInvite.findMany({
-      where: { backfillShareId, status: "PENDING" },
-      select: { id: true, sessionId: true, sessionPlayerId: true, linkId: true },
-    });
-    // Sessions that cannot become a Shared Session here: the recipient already has them, or
-    // the entry already is someone's Shared Session (each entry can be only one).
-    const alreadyShared = await tx.acceptedSession.findMany({
-      where: {
-      OR: [
-        { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
-        { sessionPlayerId: { in: pendingInvites.map((invite) => invite.sessionPlayerId) } },
-      ],
-    },
-      select: { sessionId: true },
-    });
-
-    const { accepted, declined, summary } = answerBackfillShare(
-      pendingInvites.map((invite) => ({ ...invite, inviteId: invite.id })),
-      selection,
-      alreadyShared.map((shared) => shared.sessionId),
-    );
-
-    if (accepted.length > 0) {
-      await tx.acceptedSession.createMany({
-        data: accepted.map((invite) => ({
-          userId,
-          sessionId: invite.sessionId,
-          inviteId: invite.inviteId,
-          sessionPlayerId: invite.sessionPlayerId,
-          linkId: invite.linkId,
-        })),
+  // A Session deleted while this runs takes its Session Invite along and fails the Shared
+  // Session written for it on a foreign key. The whole answer is then rolled back and run
+  // again without that Session.
+  const attempt = await retryOnConstraintConflict(() =>
+    prisma.$transaction(async (tx) => {
+      // Claiming the Backfill Share first makes a second, concurrent answer wait here and
+      // then find it already answered.
+      const claimed = await tx.backfillShare.updateMany({
+        where: { id: backfillShareId, status: "PENDING" },
+        data: { status: "ANSWERED" },
       });
-      await tx.sessionInvite.updateMany({
-        where: { id: { in: accepted.map((invite) => invite.inviteId) } },
-        data: { status: "ACCEPTED" },
-      });
-    }
-    if (declined.length > 0) {
-      await tx.sessionInvite.updateMany({
-        where: { id: { in: declined.map((invite) => invite.inviteId) } },
-        data: { status: "REJECTED" },
-      });
-    }
+      if (claimed.count === 0) return null;
 
-    return summary;
-  });
+      // A Session deleted by its owner took its Session Invite with it, so it is not here.
+      const pendingInvites = await tx.sessionInvite.findMany({
+        where: { backfillShareId, status: "PENDING" },
+        select: { id: true, sessionId: true, sessionPlayerId: true, linkId: true },
+      });
+      // Sessions that cannot become a Shared Session here: the recipient already has them, or
+      // the entry already is someone's Shared Session (each entry can be only one).
+      const alreadyShared = await tx.acceptedSession.findMany({
+        where: {
+        OR: [
+          { userId, sessionId: { in: pendingInvites.map((invite) => invite.sessionId) } },
+          { sessionPlayerId: { in: pendingInvites.map((invite) => invite.sessionPlayerId) } },
+        ],
+      },
+        select: { sessionId: true },
+      });
+
+      const { accepted, declined, summary } = answerBackfillShare(
+        pendingInvites.map((invite) => ({ ...invite, inviteId: invite.id })),
+        selection,
+        alreadyShared.map((shared) => shared.sessionId),
+      );
+
+      if (accepted.length > 0) {
+        await tx.acceptedSession.createMany({
+          data: accepted.map((invite) => ({
+            userId,
+            sessionId: invite.sessionId,
+            inviteId: invite.inviteId,
+            sessionPlayerId: invite.sessionPlayerId,
+            linkId: invite.linkId,
+          })),
+        });
+        await tx.sessionInvite.updateMany({
+          where: { id: { in: accepted.map((invite) => invite.inviteId) } },
+          data: { status: "ACCEPTED" },
+        });
+      }
+      if (declined.length > 0) {
+        await tx.sessionInvite.updateMany({
+          where: { id: { in: declined.map((invite) => invite.inviteId) } },
+          data: { status: "REJECTED" },
+        });
+      }
+
+      return summary;
+    }),
+  );
+  if (!attempt.ok) return { ok: false, reason: "conflict" };
+  const summary = attempt.value;
   if (!summary) return { ok: false, reason: "already_answered" };
 
   const { acceptedCount, totalCount } = summary;

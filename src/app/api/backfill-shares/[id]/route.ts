@@ -83,6 +83,11 @@ export async function PATCH(
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       case "already_answered":
         return NextResponse.json({ error: "This Backfill Share has already been answered" }, { status: 409 });
+      case "conflict":
+        return NextResponse.json(
+          { error: "These sessions changed while you were answering. Try again." },
+          { status: 409 },
+        );
     }
   }
 
