@@ -2,25 +2,14 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useNotificationStore } from "@/stores/notificationStore";
+import { loadUnreadCount } from "@/lib/unreadCount";
 
 export default function NotificationLoader() {
   const pathname = usePathname();
-  const setUnreadCount = useNotificationStore((s) => s.setUnreadCount);
 
   useEffect(() => {
-    async function fetchCount() {
-      try {
-        const res = await fetch("/api/notifications/count");
-        if (!res.ok) return;
-        const data: { count: number } = await res.json();
-        setUnreadCount(data.count);
-      } catch {
-        // silently ignore
-      }
-    }
-    fetchCount();
-  }, [pathname, setUnreadCount]);
+    void loadUnreadCount();
+  }, [pathname]);
 
   return null;
 }
