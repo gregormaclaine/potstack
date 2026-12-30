@@ -257,6 +257,131 @@ describe('per-person figures', () => {
     expect(personById(payload, 'user-2').knownToUserCount).toBe(1);
     expect(personById(payload, 'user-1').knownToUserCount).toBe(1);
   });
+
+  it('lists the users who hold a Player for a Person and the name each uses', () => {
+    const payload = build({
+      users: [ANNA, BEN, CARA],
+      players: [
+        makePlayer(10, 1, 'Dave'),
+        makePlayer(12, 1, 'Benny'),
+        makePlayer(20, 2, 'David'),
+        makePlayer(21, 2, 'Ann'),
+        makePlayer(30, 3, 'Big Dave'),
+        makePlayer(31, 3, 'Davey'),
+      ],
+      playerLinks: [makeLink(1, 12, 2, 21)],
+      playerEquivalences: [makeEquivalence(20, 10), makeEquivalence(30, 10), makeEquivalence(31, 30)],
+      sessions: [makeSession(100, 1, [10, 12])],
+    });
+
+    expect(personById(payload, 'player-10').heldBy).toEqual([
+      { userId: 1, username: 'anna', playerName: 'Dave' },
+      { userId: 2, username: 'ben', playerName: 'David' },
+      { userId: 3, username: 'cara', playerName: 'Big Dave' },
+      { userId: 3, username: 'cara', playerName: 'Davey' },
+    ]);
+    expect(personById(payload, 'user-2').heldBy).toEqual([
+      { userId: 1, username: 'anna', playerName: 'Benny' },
+    ]);
+    expect(personById(payload, 'user-1').heldBy).toEqual([
+      { userId: 2, username: 'ben', playerName: 'Ann' },
+    ]);
+  });
+
+  it('counts the Players on a user\'s own list, and gives no count to a Person without an account', () => {
+    const payload = build({
+      users: [ANNA, BEN],
+      players: [
+        makePlayer(10, 1, 'Dave'),
+        makePlayer(11, 1, 'Eve'),
+        makePlayer(12, 1, 'Benny'),
+        makePlayer(13, 1, 'Never played'),
+      ],
+      playerLinks: [makeLink(1, 12, 2, null)],
+      sessions: [makeSession(100, 1, [10, 11, 12])],
+    });
+
+    expect(personById(payload, 'user-1').playerCount).toBe(4);
+    expect(personById(payload, 'user-2').playerCount).toBe(0);
+    expect(personById(payload, 'player-10').playerCount).toBeNull();
+  });
+
+  it('counts a Person who Attended as recorder and as a linked Player in Sessions Attended', () => {
+    const payload = build({
+      users: [ANNA, BEN],
+      players: [makePlayer(10, 1, 'Benny'), makePlayer(11, 1, 'Dave'), makePlayer(20, 2, 'Dave')],
+      playerLinks: [makeLink(1, 10, 2, null)],
+      sessions: [
+        makeSession(100, 1, [10, 11]),
+        makeSession(101, 1, [10]),
+        makeSession(102, 2, [20]),
+        makeSession(103, 1, [11]),
+      ],
+    });
+
+    expect(personById(payload, 'user-2').sessionsAttended).toBe(3);
+    expect(personById(payload, 'user-1').sessionsAttended).toBe(3);
+    expect(personById(payload, 'player-11').sessionsAttended).toBe(2);
+  });
+
+  describe('top co-attendees', () => {
+    const table = {
+      users: [ANNA],
+      players: [
+        makePlayer(10, 1, 'Dave'),
+        makePlayer(11, 1, 'Eve'),
+        makePlayer(12, 1, 'Finn'),
+        makePlayer(13, 1, 'Gia'),
+        makePlayer(14, 1, 'Hal'),
+        makePlayer(15, 1, 'Ivy'),
+        makePlayer(16, 1, 'Jo'),
+      ],
+      sessions: [
+        makeSession(100, 1, [10, 11, 12, 13, 14, 15]),
+        makeSession(101, 1, [10, 11, 12, 13, 14]),
+        makeSession(102, 1, [10, 11, 12]),
+        makeSession(103, 1, [12, 16]),
+        makeSession(104, 1, [12]),
+      ],
+    };
+
+    it('lists the five People a Person shares the most Sessions with, most first', () => {
+      const payload = build(table);
+
+      expect(personById(payload, 'user-1').topCoAttendees).toEqual([
+        { personId: 'player-12', label: 'Finn', sharedSessions: 5 },
+        { personId: 'player-10', label: 'Dave', sharedSessions: 3 },
+        { personId: 'player-11', label: 'Eve', sharedSessions: 3 },
+        { personId: 'player-13', label: 'Gia', sharedSessions: 2 },
+        { personId: 'player-14', label: 'Hal', sharedSessions: 2 },
+      ]);
+    });
+
+    it('breaks ties in the order of the People, users first', () => {
+      const payload = build(table);
+
+      expect(personById(payload, 'player-15').topCoAttendees).toEqual([
+        { personId: 'user-1', label: 'anna', sharedSessions: 1 },
+        { personId: 'player-10', label: 'Dave', sharedSessions: 1 },
+        { personId: 'player-11', label: 'Eve', sharedSessions: 1 },
+        { personId: 'player-12', label: 'Finn', sharedSessions: 1 },
+        { personId: 'player-13', label: 'Gia', sharedSessions: 1 },
+      ]);
+    });
+
+    it('keeps co-attendees below the minimum shared Sessions, like people sat with', () => {
+      const payload = build(table, { minSharedSessions: 3 });
+
+      expect(payload.people.map((p) => p.id)).toEqual(['user-1', 'player-10', 'player-11', 'player-12']);
+      expect(personById(payload, 'player-10').topCoAttendees).toEqual([
+        { personId: 'user-1', label: 'anna', sharedSessions: 3 },
+        { personId: 'player-11', label: 'Eve', sharedSessions: 3 },
+        { personId: 'player-12', label: 'Finn', sharedSessions: 3 },
+        { personId: 'player-13', label: 'Gia', sharedSessions: 2 },
+        { personId: 'player-14', label: 'Hal', sharedSessions: 2 },
+      ]);
+    });
+  });
 });
 
 describe('inactive users', () => {

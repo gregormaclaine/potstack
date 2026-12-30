@@ -33,6 +33,11 @@ const CLUSTER_COLORS = [
   "#94a3b8",
 ];
 const NO_ACCOUNT_RADIUS = 4;
+/** How much of a node or line outside the selected Person's table still shows. */
+const DIMMED_ALPHA = 0.12;
+
+/** The selected Person and the People they share a line with, by id. Null when nobody is selected. */
+type Highlight = { selectedId: string; ids: Set<string> } | null;
 /** Space between a cluster's outermost nodes and its outline. */
 const OUTLINE_PADDING = 10;
 
@@ -74,11 +79,19 @@ function nodeTooltip(node: PersonNode): string {
   ].join(" · ");
 }
 
-function paintNode(node: PersonNode, ctx: CanvasRenderingContext2D, scale: number) {
+function paintNode(
+  node: PersonNode,
+  ctx: CanvasRenderingContext2D,
+  scale: number,
+  highlight: Highlight,
+) {
   const isUser = node.userId !== null;
   const r = nodeRadius(node);
   const x = node.x ?? 0;
   const y = node.y ?? 0;
+
+  ctx.save();
+  if (highlight && !highlight.ids.has(node.id)) ctx.globalAlpha = DIMMED_ALPHA;
 
   ctx.beginPath();
   ctx.arc(x, y, r, 0, 2 * Math.PI);
@@ -89,6 +102,13 @@ function paintNode(node: PersonNode, ctx: CanvasRenderingContext2D, scale: numbe
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
+  if (highlight?.selectedId === node.id) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3 / scale, 0, 2 * Math.PI);
+    ctx.strokeStyle = "#fafafa";
+    ctx.lineWidth = 1.5 / scale;
+    ctx.stroke();
+  }
 
   const fontSize = (isUser ? 12 : 10) / scale;
   ctx.font = `${isUser ? "600 " : ""}${fontSize}px sans-serif`;
@@ -96,6 +116,7 @@ function paintNode(node: PersonNode, ctx: CanvasRenderingContext2D, scale: numbe
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(nodeText(node), x, y + r + 2 / scale);
+  ctx.restore();
 }
 
 type Point = [number, number];
@@ -165,9 +186,21 @@ function linkWidth(link: SharedSessionsLink): number {
   return Math.min(8, 0.5 + Math.log2(link.sharedSessions) * 1.2);
 }
 
-function linkColor(link: SharedSessionsLink): string {
+/** force-graph swaps a link's end from an id to the node itself once the data is loaded. */
+function endId(end: SharedSessionsLink["source"]): string | undefined {
+  if (typeof end === "string") return end;
+  return typeof end === "object" ? end.id : undefined;
+}
+
+/** A line stays lit only when both its ends are the selected Person or their neighbours. */
+function linkColor(link: SharedSessionsLink, highlight: Highlight): string {
+  const source = endId(link.source);
+  const target = endId(link.target);
+  const lit =
+    !highlight ||
+    (source !== undefined && target !== undefined && highlight.ids.has(source) && highlight.ids.has(target));
   const opacity = Math.min(0.75, 0.15 + Math.log2(link.sharedSessions + 1) * 0.1);
-  return `rgba(212,212,216,${opacity})`;
+  return `rgba(212,212,216,${lit ? opacity : opacity * DIMMED_ALPHA})`;
 }
 
 function toCanvasData(payload: PlayingGraphPayload, showEveryone: boolean): CanvasData {
@@ -194,6 +227,7 @@ export default function PlayingGraph() {
   const [loadedQuery, setLoadedQuery] = useState<string | null>(null);
   /** The query whose fetch failed, so a new minimum or window clears the error by itself. */
   const [failedQuery, setFailedQuery] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const query = `minSharedSessions=${minSharedSessions}&window=${timeWindow}`;
   const failed = failedQuery === query;
@@ -203,6 +237,24 @@ export default function PlayingGraph() {
     () => (payload ? toCanvasData(payload, showEveryone) : null),
     [payload, showEveryone],
   );
+
+  /** Null as soon as the selected Person leaves the canvas, so the panel never shows stale figures. */
+  const selected = useMemo(
+    () => canvasData?.nodes.find((node) => node.id === selectedId) ?? null,
+    [canvasData, selectedId],
+  );
+
+  const highlight = useMemo<Highlight>(() => {
+    if (!payload || !canvasData || !selected) return null;
+    const visible = new Set(canvasData.nodes.map((node) => node.id));
+    const ids = new Set([selected.id]);
+    for (const edge of payload.edges) {
+      if (!visible.has(edge.source) || !visible.has(edge.target)) continue;
+      if (edge.source === selected.id) ids.add(edge.target);
+      if (edge.target === selected.id) ids.add(edge.source);
+    }
+    return { selectedId: selected.id, ids };
+  }, [payload, canvasData, selected]);
 
   const setContainerRef = useCallback((node: HTMLDivElement | null) => setContainer(node), []);
 
@@ -240,12 +292,12 @@ export default function PlayingGraph() {
         .nodeId("id")
         .nodeLabel(nodeTooltip)
         .nodeCanvasObjectMode(() => "replace")
-        .nodeCanvasObject(paintNode)
         .nodePointerAreaPaint(paintPointerArea)
+        .onNodeClick((node) => setSelectedId(node.id))
+        .onBackgroundClick(() => setSelectedId(null))
         .onRenderFramePre((ctx, scale) => {
           if (instance) paintClusterOutlines(instance.graphData().nodes, ctx, scale);
         })
-        .linkColor(linkColor)
         .linkWidth(linkWidth)
         .cooldownTicks(120)
         .d3AlphaDecay(0.03)
@@ -271,6 +323,14 @@ export default function PlayingGraph() {
     needsFitRef.current = true;
     graph.graphData(canvasData);
   }, [graph, canvasData]);
+
+  // Setting the painters again is also what makes a settled canvas redraw.
+  useEffect(() => {
+    if (!graph) return;
+    graph
+      .nodeCanvasObject((node, ctx, scale) => paintNode(node, ctx, scale, highlight))
+      .linkColor((link) => linkColor(link, highlight));
+  }, [graph, highlight]);
 
   useEffect(() => {
     if (!container || !graph) return;
@@ -347,6 +407,85 @@ export default function PlayingGraph() {
           ref={setContainerRef}
           className="w-full h-150 rounded-lg overflow-hidden bg-zinc-900 border border-zinc-800"
         />
+        {selected && (
+          <aside
+            aria-label={`Details for ${selected.label}`}
+            className="absolute top-2 right-2 bottom-2 w-72 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950/95 p-4 text-sm text-zinc-300"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-zinc-100 break-words">{selected.label}</h3>
+                <p className="text-xs text-zinc-500">
+                  {selected.userId === null ? "No account" : "Has an account"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                aria-label="Close details"
+                className="-mt-1 -mr-1 rounded px-2 py-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p
+              className="mt-3 flex items-center gap-2 font-medium"
+              style={{ color: clusterColor(selected.cluster) }}
+            >
+              <span
+                className="inline-block w-3 h-3 rounded-full"
+                style={{ backgroundColor: clusterColor(selected.cluster) }}
+              />
+              Playing cluster {selected.cluster}
+            </p>
+
+            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+              <dt className="text-zinc-400">Sessions attended</dt>
+              <dd className="text-right tabular-nums text-zinc-100">{selected.sessionsAttended}</dd>
+              <dt className="text-zinc-400">People sat with</dt>
+              <dd className="text-right tabular-nums text-zinc-100">{selected.peopleSatWith}</dd>
+              {selected.playerCount !== null && (
+                <>
+                  <dt className="text-zinc-500">Players on their list</dt>
+                  <dd className="text-right tabular-nums text-zinc-400">{selected.playerCount}</dd>
+                </>
+              )}
+            </dl>
+
+            <h4 className="mt-4 text-xs font-medium text-zinc-500">Held as a player by</h4>
+            {selected.heldBy.length > 0 ? (
+              <ul className="mt-1 space-y-0.5">
+                {selected.heldBy.map((holder, i) => (
+                  <li key={i} className="flex justify-between gap-3">
+                    <span className="text-zinc-100">{holder.username}</span>
+                    <span className="text-zinc-400 text-right break-words min-w-0">
+                      as “{holder.playerName}”
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-zinc-500">No user holds a player for them.</p>
+            )}
+
+            <h4 className="mt-4 text-xs font-medium text-zinc-500">Plays most with</h4>
+            {selected.topCoAttendees.length > 0 ? (
+              <ol className="mt-1 space-y-0.5">
+                {selected.topCoAttendees.map((other) => (
+                  <li key={other.personId} className="flex justify-between gap-3">
+                    <span className="text-zinc-100 break-words min-w-0">{other.label}</span>
+                    <span className="tabular-nums text-zinc-400 whitespace-nowrap">
+                      {other.sharedSessions} {other.sharedSessions === 1 ? "session" : "sessions"}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-1 text-zinc-500">Nobody yet.</p>
+            )}
+          </aside>
+        )}
         {(loading || failed || empty) && (
           <div
             className={`absolute inset-0 flex items-center justify-center rounded-lg bg-zinc-900/80 text-zinc-500 ${

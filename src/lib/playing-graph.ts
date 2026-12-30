@@ -67,7 +67,21 @@ export type PlayingGraphPerson = {
   knownToUserCount: number;
   /** The `number` of the Playing Cluster this Person belongs to. */
   cluster: number;
+  /** One per Player that stands for this Person, by holder's user id and then Player id. */
+  heldBy: PersonHolder[];
+  /** For a user, the Players on their own list, whether or not any Attended. Null without an account. */
+  playerCount: number | null;
+  /**
+   * Up to five People they share the most Sessions with, most first. Like `peopleSatWith` it
+   * ignores the minimum shared Sessions, so a co-attendee may not be in `people`.
+   */
+  topCoAttendees: CoAttendee[];
 };
+
+export type CoAttendee = { personId: string; label: string; sharedSessions: number };
+
+/** A user who holds a Player for a Person, and the name they gave that Player. */
+export type PersonHolder = { userId: number; username: string; playerName: string };
 
 /** A group of People who play together, found on the pruned graph. */
 export type PlayingCluster = {
@@ -121,6 +135,7 @@ export type PlayingGraphWindow = (typeof PLAYING_GRAPH_WINDOWS)[number];
 export const DEFAULT_PLAYING_GRAPH_WINDOW: PlayingGraphWindow = "all";
 
 const ACCEPTED = "ACCEPTED";
+const TOP_CO_ATTENDEES = 5;
 
 type Person = Omit<PlayingGraphPerson, "cluster"> & { order: number };
 
@@ -333,6 +348,9 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
       sessionsAttended: 0,
       peopleSatWith: 0,
       knownToUserCount: 0,
+      heldBy: [],
+      playerCount: 0,
+      topCoAttendees: [],
       order: people.length,
     };
     people.push(person);
@@ -344,6 +362,7 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
   const namesOf = new Map<Person, string[]>();
   const holdersOf = new Map<Person, Set<number>>();
   const usersWithPlayers = new Set<number>();
+  const usernameOf = new Map(users.map((user) => [user.id, user.username]));
   // Players arrive lowest id first, so a Person without an account is named after their lowest Player.
   for (const player of players) {
     const root = find(playerKey(player.id));
@@ -354,8 +373,11 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
         userId: null,
         label: player.name,
         sessionsAttended: 0,
-      peopleSatWith: 0,
-      knownToUserCount: 0,
+        peopleSatWith: 0,
+        knownToUserCount: 0,
+        heldBy: [],
+        playerCount: null,
+        topCoAttendees: [],
         order: people.length,
       };
       people.push(person);
@@ -364,9 +386,18 @@ function resolvePeople(rows: PlayingGraphRows): Resolution {
     personOfPlayer.set(player.id, person);
     namesOf.set(person, [...(namesOf.get(person) ?? []), player.name]);
     holdersOf.set(person, (holdersOf.get(person) ?? new Set<number>()).add(player.userId));
+    person.heldBy.push({
+      userId: player.userId,
+      username: usernameOf.get(player.userId) ?? "",
+      playerName: player.name,
+    });
     usersWithPlayers.add(player.userId);
+    const holder = personOfUser.get(player.userId);
+    if (holder && holder.playerCount !== null) holder.playerCount += 1;
   }
   for (const [person, holders] of holdersOf) person.knownToUserCount = holders.size;
+  // Players arrived by id and the sort is stable, so one holder's Players stay in id order.
+  for (const person of people) person.heldBy.sort((a, b) => a.userId - b.userId);
 
   const inactiveUsers = users
     .filter((user) => !usersWithPlayers.has(user.id) && !linkedUserIds.has(user.id))
@@ -431,6 +462,24 @@ function countAttendance(sessions: SessionRow[], resolution: Resolution): Attend
   for (const pair of pairs) {
     pair.a.peopleSatWith += 1;
     pair.b.peopleSatWith += 1;
+  }
+
+  const companyOf = new Map<Person, { person: Person; sharedSessions: number }[]>();
+  const sit = (person: Person, other: Person, sharedSessions: number) =>
+    companyOf.set(person, [...(companyOf.get(person) ?? []), { person: other, sharedSessions }]);
+  for (const pair of pairs) {
+    sit(pair.a, pair.b, pair.sharedSessions);
+    sit(pair.b, pair.a, pair.sharedSessions);
+  }
+  for (const [person, company] of companyOf) {
+    person.topCoAttendees = company
+      .sort((x, y) => y.sharedSessions - x.sharedSessions || x.person.order - y.person.order)
+      .slice(0, TOP_CO_ATTENDEES)
+      .map((entry) => ({
+        personId: entry.person.id,
+        label: entry.person.label,
+        sharedSessions: entry.sharedSessions,
+      }));
   }
   return { pairs, tables };
 }
