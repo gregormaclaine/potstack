@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type SyntheticEvent } from "react";
+import { useReturnToSessions } from "@/hooks/useReturnToSessions";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -31,7 +32,6 @@ interface PlayerRow {
 interface SessionFormProps {
   mode: "create" | "edit";
   sessionId?: number;
-  returnUrl?: string;
   defaultValues?: {
     date: string;
     location?: string;
@@ -45,11 +45,18 @@ interface SessionFormProps {
 export default function SessionForm({
   mode,
   sessionId,
-  returnUrl = "/sessions",
   defaultValues,
 }: SessionFormProps) {
   const { formatCurrency } = useFormatCurrency();
   const router = useRouter();
+
+  const returnToSessions = useReturnToSessions();
+
+  /** An edit goes back to the list where the user left it; a new Session shows at the top of a fresh list. */
+  function leave() {
+    if (mode === "edit") returnToSessions();
+    else router.push("/sessions");
+  }
 
   const [date, setDate] = useState(
     defaultValues?.date
@@ -263,7 +270,7 @@ export default function SessionForm({
       // Clean up after a successful save: any removed player (or newly created
       // player that ended up not in this session) with 0 sessions gets deleted.
       cleanupOrphans();
-      router.push(returnUrl);
+      leave();
       router.refresh();
     } finally {
       setLoading(false);
@@ -492,7 +499,7 @@ export default function SessionForm({
           <Button
             type="button"
             variant="ghost"
-            onClick={() => router.push(returnUrl)}
+            onClick={leave}
           >
             Cancel
           </Button>

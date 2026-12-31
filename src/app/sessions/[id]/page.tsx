@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import BackToSessionsLink from "@/components/sessions/BackToSessionsLink";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
@@ -246,9 +247,7 @@ export default async function SessionDetailPage({ params }: PageProps) {
       )}
 
       <div className="mt-4 flex justify-start">
-        <Link href="/sessions">
-          <Button variant="ghost" size="sm">← Back to Sessions</Button>
-        </Link>
+        <BackToSessionsLink />
       </div>
       <SessionNav prev={adjacent.prev} next={adjacent.next} />
     </PageWrapper>

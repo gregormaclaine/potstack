@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
@@ -16,7 +17,8 @@ import { getGroupColor } from "@/components/players/PlayerList";
 import type { PlayerOption } from "@/components/players/PlayerMultiSelect";
 import { getSessionPredominantGroups, type SessionGroupLabel } from "@/lib/breakdowns";
 import { formatDate } from "@/lib/formatters";
-import { editSessionHref, hasActiveFilters, isInEvent, sessionsHref, UNGROUPED_PARAM, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
+import { saveListPosition, tabStorage, takeReturnedPosition, type ListPosition } from "@/lib/list-position";
+import { hasActiveFilters, sessionsHref, UNGROUPED_PARAM, type SessionBlock, type SessionCriteria, type SessionListResult } from "@/lib/session-filtering";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
 import type { UnifiedSession, PlayerGroup, PokerEvent } from "@/types";
@@ -41,12 +43,12 @@ function GroupChip({ group }: { group: SessionGroupLabel }) {
   );
 }
 
-const SCROLL_KEY = "sessions_scroll";
-
-function SessionRow({ session, searchText, onEdit, onDelete, onRemove }: {
+function SessionRow({ session, searchText, onView, onEdit, onDelete, onRemove }: {
   session: UnifiedSession;
   /** The active free-text search, if any. */
   searchText?: string;
+  /** Called as the user leaves the list for the page of this session. */
+  onView: () => void;
   onEdit: (id: number) => void;
   onDelete: (id: number) => void;
   onRemove: (id: number) => void;
@@ -106,7 +108,7 @@ function SessionRow({ session, searchText, onEdit, onDelete, onRemove }: {
       </td>
       <td className="block px-4 pb-3 pt-2 sm:table-cell sm:py-3">
         <div className="flex items-center justify-end gap-2">
-          <Link href={isOwned ? `/sessions/${session.id}` : `/accepted-sessions/${session.id}`}>
+          <Link href={isOwned ? `/sessions/${session.id}` : `/accepted-sessions/${session.id}`} onNavigate={onView}>
             <Button size="sm" variant="ghost">View</Button>
           </Link>
           {isOwned
@@ -140,13 +142,8 @@ const TABLE_HEADER = (
   </thead>
 );
 
-type RenderItem =
-  | { kind: "event"; event: PokerEvent; sessions: UnifiedSession[]; sortDate: number }
-  | { kind: "session"; session: UnifiedSession; sortDate: number };
-
-type Group =
-  | { kind: "event"; event: PokerEvent; sessions: UnifiedSession[]; sortDate: number }
-  | { kind: "sessions"; sessions: UnifiedSession[]; sortDate: number };
+/** What one card of the list shows: an Event with its sessions, or a run of sessions standing alone. */
+type Card = Extract<SessionBlock, { kind: "event" }> | { kind: "standalone"; sessions: UnifiedSession[] };
 
 interface SessionsViewProps {
   /** The criteria that produced `result`. */
@@ -159,7 +156,7 @@ interface SessionsViewProps {
 }
 
 export default function SessionsView({ criteria, result, initialEvents, players, playerGroups }: SessionsViewProps) {
-  const { sessions, matchCount, totalCount, netProfit, page, totalPages } = result;
+  const { blocks, matchCount, totalCount, netProfit, page, totalPages } = result;
   const isFiltered = hasActiveFilters(criteria);
   const filters = useSessionFilters(criteria);
   const router = useRouter();
@@ -172,17 +169,38 @@ export default function SessionsView({ criteria, result, initialEvents, players,
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<PokerEvent | null>(null);
 
+  // Read once, on arrival: paging and filtering keep this component mounted.
+  const [arrivalHref] = useState(() => sessionsHref(criteria));
+
+  // Taking the position uses it up, so it is kept for when React runs the effect a second time in development.
+  const returnedPosition = useRef<ListPosition | null | undefined>(undefined);
+
   useEffect(() => {
-    const saved = sessionStorage.getItem(SCROLL_KEY);
-    if (saved !== null) {
-      sessionStorage.removeItem(SCROLL_KEY);
-      window.scrollTo({ top: parseInt(saved), behavior: "instant" });
+    if (returnedPosition.current === undefined) {
+      returnedPosition.current = takeReturnedPosition(tabStorage, arrivalHref);
     }
-  }, []);
+    const position = returnedPosition.current;
+    if (!position) return;
+
+    const frame = requestAnimationFrame(() => {
+      // The offset was measured with these Events collapsed, so they must be collapsed before scrolling.
+      flushSync(() => setCollapsedEvents(new Set(position.collapsedEventIds)));
+      window.scrollTo({ top: position.scrollY, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [arrivalHref]);
+
+  function rememberPosition() {
+    saveListPosition(tabStorage, {
+      href: sessionsHref({ ...criteria, page }),
+      scrollY: window.scrollY,
+      collapsedEventIds: [...collapsedEvents],
+    });
+  }
 
   function handleEditSession(sessionId: number) {
-    sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
-    router.push(editSessionHref(sessionId, sessionsHref({ ...criteria, page })));
+    rememberPosition();
+    router.push(`/sessions/${sessionId}/edit`);
   }
 
   async function confirmDelete(id: number) {
@@ -217,11 +235,14 @@ export default function SessionsView({ criteria, result, initialEvents, players,
       }
       return [...prev, event];
     });
+    // Which sessions an Event collects is worked out on the server.
+    router.refresh();
   }
 
   function handleEventDeleted(id: number) {
     setEvents((prev) => prev.filter((e) => e.id !== id));
     setCollapsedEvents((prev) => { const next = new Set(prev); next.delete(id); return next; });
+    router.refresh();
   }
 
   function openEditEvent(event: PokerEvent) {
@@ -237,54 +258,13 @@ export default function SessionsView({ criteria, result, initialEvents, players,
     });
   }
 
-  // Put each Owned Session under the first Event it falls inside; Shared Sessions always stand alone.
-  // A filtered list is flat, so there every session stands alone.
-  const eventSessions = new Map<number, UnifiedSession[]>();
-  const standaloneSessions: UnifiedSession[] = [];
-
-  for (const session of sessions) {
-    if (!isFiltered && session.source === "owned") {
-      const matchedEvent = events.find((e) => isInEvent(session, e));
-      if (matchedEvent) {
-        const list = eventSessions.get(matchedEvent.id) ?? [];
-        list.push(session);
-        eventSessions.set(matchedEvent.id, list);
-        continue;
-      }
-    }
-    standaloneSessions.push(session);
-  }
-
-  // Build chronological item list (desc)
-  const items: RenderItem[] = [
-    ...events
-      .filter((event) => (eventSessions.get(event.id) ?? []).length > 0)
-      .map((event): RenderItem => ({
-        kind: "event",
-        event,
-        sessions: eventSessions.get(event.id) ?? [],
-        sortDate: new Date(event.startDate).getTime(),
-      })),
-    ...standaloneSessions.map((session): RenderItem => ({
-      kind: "session",
-      session,
-      sortDate: new Date(session.date).getTime(),
-    })),
-  ].sort((a, b) => b.sortDate - a.sortDate);
-
-  // Merge consecutive standalone sessions into groups
-  const groups: Group[] = [];
-  for (const item of items) {
-    if (item.kind === "event") {
-      groups.push({ kind: "event", event: item.event, sessions: item.sessions, sortDate: item.sortDate });
-    } else {
-      const last = groups[groups.length - 1];
-      if (last && last.kind === "sessions") {
-        last.sessions.push(item.session);
-      } else {
-        groups.push({ kind: "sessions", sessions: [item.session], sortDate: item.sortDate });
-      }
-    }
+  // Sessions standing alone next to each other share one table.
+  const cards: Card[] = [];
+  for (const block of blocks) {
+    const last = cards.at(-1);
+    if (block.kind === "event") cards.push(block);
+    else if (last?.kind === "standalone") last.sessions.push(block.session);
+    else cards.push({ kind: "standalone", sessions: [block.session] });
   }
 
   const header = (
@@ -361,36 +341,31 @@ export default function SessionsView({ criteria, result, initialEvents, players,
       )}
 
       <div className="flex flex-col gap-3">
-        {groups.map((group, i) => {
-          if (group.kind === "event") {
-            const isCollapsed = collapsedEvents.has(group.event.id);
-            const cols = getEventColor(group.event.color);
+        {cards.map((card, i) => {
+          if (card.kind === "event") {
+            const isCollapsed = collapsedEvents.has(card.event.id);
+            const cols = getEventColor(card.event.color);
             return (
               <div
-                key={`event-${group.event.id}`}
+                key={`event-${card.event.id}`}
                 className="overflow-hidden rounded-xl border border-zinc-800 border-l-4"
                 style={{ borderLeftColor: cols.hex }}
               >
                 <EventHeader
-                  event={group.event}
-                  sessions={group.sessions}
+                  event={card.event}
+                  sessions={card.sessions}
                   onEdit={openEditEvent}
                   isCollapsed={isCollapsed}
-                  onToggleCollapse={() => toggleCollapse(group.event.id)}
+                  onToggleCollapse={() => toggleCollapse(card.event.id)}
                 />
-                {!isCollapsed && group.sessions.length > 0 && (
+                {!isCollapsed && (
                   <table className="w-full border-t border-zinc-800">
                     <tbody className="divide-y divide-zinc-800">
-                      {group.sessions.map((s) => (
-                        <SessionRow key={`${s.source}-${s.id}`} session={s} onEdit={handleEditSession} onDelete={setDeletingId} onRemove={setRemovingId} />
+                      {card.sessions.map((s) => (
+                        <SessionRow key={`${s.source}-${s.id}`} session={s} onView={rememberPosition} onEdit={handleEditSession} onDelete={setDeletingId} onRemove={setRemovingId} />
                       ))}
                     </tbody>
                   </table>
-                )}
-                {!isCollapsed && group.sessions.length === 0 && (
-                  <div className="border-t border-zinc-800 px-4 py-5 text-center text-sm text-zinc-600">
-                    No sessions in this date range yet.
-                  </div>
                 )}
               </div>
             );
@@ -401,8 +376,8 @@ export default function SessionsView({ criteria, result, initialEvents, players,
               <table className="w-full">
                 {TABLE_HEADER}
                 <tbody className="divide-y divide-zinc-800">
-                  {group.sessions.map((s) => (
-                    <SessionRow key={`${s.source}-${s.id}`} session={s} searchText={criteria.text} onEdit={handleEditSession} onDelete={setDeletingId} onRemove={setRemovingId} />
+                  {card.sessions.map((s) => (
+                    <SessionRow key={`${s.source}-${s.id}`} session={s} searchText={criteria.text} onView={rememberPosition} onEdit={handleEditSession} onDelete={setDeletingId} onRemove={setRemovingId} />
                   ))}
                 </tbody>
               </table>

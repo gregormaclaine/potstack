@@ -21,7 +21,7 @@ _Avoid_: Accepted session, invited session
 The free text the user sees on a **Session**. On a **Shared Session** this is the user's own local notes if they wrote any, otherwise the recorder's.
 
 **Event**:
-A named date range, such as a trip or festival, that collects the **Sessions** falling inside it.
+A named date range, such as a trip or festival, that collects the **Sessions** falling inside it, **Owned** and **Shared** alike.
 
 ### People
 

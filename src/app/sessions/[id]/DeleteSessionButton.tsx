@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useReturnToSessions } from "@/hooks/useReturnToSessions";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
@@ -11,6 +12,7 @@ export default function DeleteSessionButton({
   sessionId: number;
 }) {
   const router = useRouter();
+  const returnToSessions = useReturnToSessions();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -18,7 +20,7 @@ export default function DeleteSessionButton({
     setLoading(true);
     try {
       await fetch(`/api/sessions/${sessionId}`, { method: "DELETE" });
-      router.push("/sessions");
+      returnToSessions();
       router.refresh();
     } finally {
       setLoading(false);
