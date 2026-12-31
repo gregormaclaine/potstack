@@ -31,7 +31,8 @@ export async function loadBackfillShareReview(
   const found = await findAnswerableBackfillShare(backfillShareId, userId);
   if (!found.ok) return found;
 
-  const { pendingInvites, alreadySharedSessionIds } = await readPendingBackfillShareInvites(backfillShareId, userId);
+  const { pendingInvites, alreadySharedSessionIds, noLongerAvailableSessionIds } =
+    await readPendingBackfillShareInvites(backfillShareId, userId);
 
   // The recipient's Player standing for the sender is their own side of the Player Link.
   const { link } = found.backfillShare;
@@ -70,6 +71,7 @@ export async function loadBackfillShareReview(
         playerIds: owned.players.map((player) => player.playerId),
       })),
     },
+    noLongerAvailableSessionIds,
   );
 
   return { ok: true, rows };

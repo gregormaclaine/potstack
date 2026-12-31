@@ -54,7 +54,7 @@ export async function recordBackfillShareAnswer({
       });
       if (claimed.count === 0) return null;
 
-      const { pendingInvites, alreadySharedSessionIds } = await readPendingBackfillShareInvites(
+      const { pendingInvites, alreadySharedSessionIds, noLongerAvailableSessionIds } = await readPendingBackfillShareInvites(
         backfillShareId,
         userId,
         tx,
@@ -63,7 +63,7 @@ export async function recordBackfillShareAnswer({
       const { accepted, declined, summary } = answerBackfillShare(
         pendingInvites.map((invite) => ({ inviteId: invite.id, sessionId: invite.sessionId })),
         selection,
-        alreadySharedSessionIds,
+        [...alreadySharedSessionIds, ...noLongerAvailableSessionIds],
       );
 
       if (accepted.length > 0) {

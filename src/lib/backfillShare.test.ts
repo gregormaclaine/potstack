@@ -242,6 +242,7 @@ describe('backfillShareReviewList', () => {
         profit: 30,
         ticked: true,
         alreadyShared: false,
+        noLongerAvailable: false,
         likelyDuplicate: false,
       },
     ]);
@@ -338,6 +339,22 @@ describe('backfillShareReviewList', () => {
     expect(rows.map(({ inviteId, ticked, alreadyShared }) => ({ inviteId, ticked, alreadyShared }))).toEqual([
       { inviteId: 1, ticked: true, alreadyShared: false },
       { inviteId: 2, ticked: false, alreadyShared: true },
+    ]);
+  });
+
+  it("marks a Session whose entry is another user's Shared Session as no longer available, not as the recipient's, and starts it unticked", () => {
+    const rows = backfillShareReviewList(
+      [reviewable(1, '2026-03-14T19:00:00Z'), reviewable(2, '2026-01-10T19:00:00Z')],
+      [],
+      undefined,
+      [1002],
+    );
+
+    expect(
+      rows.map(({ inviteId, ticked, alreadyShared, noLongerAvailable }) => ({ inviteId, ticked, alreadyShared, noLongerAvailable })),
+    ).toEqual([
+      { inviteId: 1, ticked: true, alreadyShared: false, noLongerAvailable: false },
+      { inviteId: 2, ticked: false, alreadyShared: false, noLongerAvailable: true },
     ]);
   });
 

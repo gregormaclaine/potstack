@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { canAnswerBackfillShare, type BackfillShareStatus } from "@/lib/backfillShare";
+import { blockedSessionIds } from "@/lib/sharedSessionBlock";
 
 /** Why a user cannot review or answer a Backfill Share. */
 export interface BackfillShareAccessFailure {
@@ -45,7 +46,8 @@ export async function findAnswerableBackfillShare(backfillShareId: number, userI
 /**
  * The Session Invites still pending in a Backfill Share, each with its Session and the
  * recipient's own result in it, and the Sessions among them that cannot become a Shared
- * Session of the recipient's. `db` is the transaction to read in when answering.
+ * Session of the recipient's: the ones they already have, and the ones no longer available
+ * because the entry is another user's Shared Session. `db` is the transaction to read in when answering.
  */
 export async function readPendingBackfillShareInvites(
   backfillShareId: number,
@@ -75,8 +77,8 @@ export async function readPendingBackfillShareInvites(
         { sessionPlayerId: { in: pendingInvites.map((invite) => invite.sessionPlayerId) } },
       ],
     },
-    select: { sessionId: true },
+    select: { sessionId: true, userId: true },
   });
 
-  return { pendingInvites, alreadySharedSessionIds: alreadyShared.map((shared) => shared.sessionId) };
+  return { pendingInvites, ...blockedSessionIds(alreadyShared, recipientUserId) };
 }

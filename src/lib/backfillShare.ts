@@ -107,16 +107,17 @@ export interface BackfillShareAnswer {
  * Everything not selected is declined. Only the Session Invites still pending count:
  * one whose Session was deleted is gone, and a selection naming it is ignored.
  *
- * A Session the recipient already has as a Shared Session (through another Player
- * Link) cannot become one twice, so it is declined whatever the selection says.
+ * A Session that cannot become a Shared Session of the recipient's is declined whatever
+ * the selection says: one they already have (through another Player Link), or one whose
+ * entry is another user's Shared Session.
  */
 export function answerBackfillShare(
   pendingInvites: BackfillShareInvite[],
   selection: BackfillShareSelection,
-  alreadySharedSessionIds: Iterable<number> = [],
+  blockedSessionIds: Iterable<number> = [],
 ): BackfillShareAnswer {
   const selected = selection === 'all' ? null : new Set(selection);
-  const alreadyShared = new Set(alreadySharedSessionIds);
+  const alreadyShared = new Set(blockedSessionIds);
 
   const accepted: BackfillShareInvite[] = [];
   const declined: BackfillShareInvite[] = [];
@@ -152,6 +153,11 @@ export type BackfillShareReviewRow = BackfillShareReviewSession & {
    */
   alreadyShared: boolean;
   /**
+   * The entry is already another user's Shared Session (from before a Player Link was
+   * deleted), so it cannot be accepted here either and is declined whatever the selection says.
+   */
+  noLongerAvailable: boolean;
+  /**
    * The recipient probably recorded this Session themselves: they have an Owned Session
    * on the same date that includes their Player standing for the sender. Advisory only:
    * the row starts unticked, and the recipient can tick it and accept it.
@@ -180,13 +186,18 @@ function dayOf(date: Date): string {
  * A Session is flagged as a likely duplicate when the recipient has an Owned Session on the
  * same date that includes their Player standing for the sender. Only Owned Sessions are
  * looked at: a Shared Session of the recipient's never flags anything.
+ *
+ * A Session that cannot be accepted starts unticked: one the recipient already has as a Shared
+ * Session, or one whose entry is another user's and so is no longer available.
  */
 export function backfillShareReviewList(
   pendingInvites: BackfillShareReviewSession[],
   alreadySharedSessionIds: Iterable<number> = [],
   recipient: BackfillShareRecipient = { playerForSenderId: null, ownedSessions: [] },
+  noLongerAvailableSessionIds: Iterable<number> = [],
 ): BackfillShareReviewRow[] {
   const alreadyShared = new Set(alreadySharedSessionIds);
+  const unavailable = new Set(noLongerAvailableSessionIds);
   const { playerForSenderId } = recipient;
   const daysWithSender = new Set(
     playerForSenderId === null
@@ -199,11 +210,13 @@ export function backfillShareReviewList(
   return pendingInvites
     .map(invite => {
       const isAlreadyShared = alreadyShared.has(invite.sessionId);
+      const noLongerAvailable = !isAlreadyShared && unavailable.has(invite.sessionId);
       const likelyDuplicate = daysWithSender.has(dayOf(invite.date));
       return {
         ...invite,
-        ticked: !isAlreadyShared && !likelyDuplicate,
+        ticked: !isAlreadyShared && !noLongerAvailable && !likelyDuplicate,
         alreadyShared: isAlreadyShared,
+        noLongerAvailable,
         likelyDuplicate,
       };
     })

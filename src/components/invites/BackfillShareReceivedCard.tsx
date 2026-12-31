@@ -241,14 +241,14 @@ export default function BackfillShareReceivedCard({
                   <label
                     className={clsx(
                       "flex items-center gap-3 py-2",
-                      row.alreadyShared ? "opacity-50" : "cursor-pointer",
+                      row.alreadyShared || row.noLongerAvailable ? "opacity-50" : "cursor-pointer",
                     )}
                   >
                     <input
                       type="checkbox"
                       className="h-4 w-4 shrink-0 accent-emerald-500"
                       checked={ticked.has(row.inviteId)}
-                      disabled={row.alreadyShared || loading !== null}
+                      disabled={row.alreadyShared || row.noLongerAvailable || loading !== null}
                       onChange={() => toggle(row.inviteId)}
                     />
                     <span className="min-w-0 flex-1">
@@ -256,11 +256,13 @@ export default function BackfillShareReceivedCard({
                       <span className="block truncate text-xs text-zinc-500">
                         {row.alreadyShared
                           ? "Already in your sessions"
-                          : row.location
+                          : row.noLongerAvailable
+                            ? "No longer available"
+                            : row.location
                             ? `@ ${row.location}`
                             : "No location"}
                       </span>
-                      {row.likelyDuplicate && !row.alreadyShared && (
+                      {row.likelyDuplicate && !row.alreadyShared && !row.noLongerAvailable && (
                         <span className="block text-xs text-amber-400">
                           Likely duplicate: you recorded a session with @{d.senderUsername} on this date
                         </span>
