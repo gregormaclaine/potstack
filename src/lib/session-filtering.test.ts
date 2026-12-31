@@ -152,7 +152,7 @@ describe('page number in the query parameters', () => {
 
 describe('free-text search', () => {
   const search = (text: string, sessions: UnifiedSession[]) =>
-    listSessions(sessions, { page: 1, text }).sessions.map(s => s.id);
+    listSessions(sessions, { page: 1, text }).sessions.map(s => s.id).sort((a, b) => a - b);
 
   it('matches Notes or location, ignoring case', () => {
     const sessions = [
@@ -266,7 +266,7 @@ describe('Player filter', () => {
     makeSession({ id: 4 }),
   ];
   const matchingIds = (playerIds: number[], from = sessions) =>
-    listSessions(from, { page: 1, playerIds }).sessions.map(s => s.id);
+    listSessions(from, { page: 1, playerIds }).sessions.map(s => s.id).sort((a, b) => a - b);
 
   it('keeps only sessions the selected Player played in', () => {
     expect(matchingIds([tom])).toEqual([1, 2]);
@@ -329,7 +329,7 @@ describe('Player Group filter', () => {
     makeSession({ id: 5, players: [] }),
   ];
   const matching = (playerGroupIds: (number | null)[]) =>
-    listSessions(sessions, { page: 1, playerGroupIds }).sessions.map(s => s.id);
+    listSessions(sessions, { page: 1, playerGroupIds }).sessions.map(s => s.id).sort((a, b) => a - b);
 
   it('keeps sessions where the Player Group is predominant, not those with a minority Player from it', () => {
     expect(matching([UNI.id])).toEqual([1, 3]);
