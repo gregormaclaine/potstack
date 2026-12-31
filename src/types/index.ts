@@ -259,6 +259,11 @@ export type SessionInviteRejectedByMeData = {
   otherUsername: string;
   sessionDate: string;
   sessionLocation: string | null;
+  /**
+   * Set when the user declined nothing: the Session Invite could never be accepted, as its
+   * entry was already another user's Shared Session, and was resolved for them.
+   */
+  noLongerAvailable?: boolean;
 };
 
 /** `sessionCount` is how many Sessions the Backfill Share held when it was sent. */

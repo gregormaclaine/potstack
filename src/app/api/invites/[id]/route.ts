@@ -7,6 +7,7 @@ import {
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
 import { isConstraintConflict } from "@/lib/constraintConflict";
+import { sharedSessionBlock } from "@/lib/sharedSessionBlock";
 
 export async function GET(
   _request: NextRequest,
@@ -151,20 +152,48 @@ export async function PATCH(
 
   // A Shared Session outlives its Player Link, so the invitee can already have this Session,
   // or the entry can already be someone's Shared Session, from before a link was deleted.
-  const alreadyShared = await prisma.acceptedSession.findFirst({
+  const alreadyShared = await prisma.acceptedSession.findMany({
     where: {
       OR: [{ userId, sessionId: invite.sessionId }, { sessionPlayerId: invite.sessionPlayerId }],
     },
     select: { userId: true },
   });
-  if (alreadyShared) {
+  const block = sharedSessionBlock(alreadyShared, userId);
+  if (block === "already_yours") {
+    return NextResponse.json({ error: "This session is already in your sessions" }, { status: 409 });
+  }
+  if (block === "no_longer_available") {
+    // The entry is another user's Shared Session, so this Session Invite can never be accepted.
+    // It is declined so that it stops asking for an answer. The sender is not Notified: the
+    // invitee declined nothing.
+    const resolved = await prisma.sessionInvite.updateMany({
+      where: { id: invite.id, status: "PENDING" },
+      data: { status: "REJECTED" },
+    });
+    if (resolved.count > 0) {
+      await Promise.all([
+        deleteSessionInviteReceivedNotification(invite.id, userId),
+        createNotification({
+          userId,
+          causedByUserId: userId,
+          sessionId: invite.sessionId,
+          data: {
+            type: "session_invite_rejected_by_me",
+            otherUsername: sessionOwnerUsername,
+            sessionDate,
+            sessionLocation,
+            noLongerAvailable: true,
+          },
+        }),
+      ]);
+
+      captureEvent(session.user.name ?? `userId[${userId}]`, "session invite no longer available", {
+        invite_id: invite.id,
+      });
+    }
+
     return NextResponse.json(
-      {
-        error:
-          alreadyShared.userId === userId
-            ? "This session is already in your sessions"
-            : "This session has already been accepted through another link",
-      },
+      { error: "This session is no longer available", noLongerAvailable: true },
       { status: 409 },
     );
   }

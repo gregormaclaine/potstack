@@ -26,7 +26,12 @@ export default function PendingSessionInvites({ initialInvites }: PendingSession
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        // An invite that can never be accepted was resolved by the attempt, so it leaves the list.
+        const refusal: { noLongerAvailable?: boolean } = await res.json().catch(() => ({}));
+        if (refusal.noLongerAvailable) setInvites((prev) => prev.filter((inv) => inv.id !== id));
+        return;
+      }
       if (action === "accept") {
         setAcceptedIds((prev) => new Set(prev).add(id));
       } else {

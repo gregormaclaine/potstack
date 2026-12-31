@@ -191,6 +191,9 @@ function NotificationText({ data, sessionId }: { data: NotificationData; session
       return <><span className="font-medium text-zinc-100">@{data.otherUsername}</span> rejected your session from <SessionLink sessionId={sessionId} date={data.sessionDate} /></>;
 
     case "session_invite_rejected_by_me":
+      if (data.noLongerAvailable) {
+        return <><span className="font-medium text-zinc-100">@{data.otherUsername}</span>&apos;s session from <SessionLink sessionId={null} date={data.sessionDate} /> is no longer available</>;
+      }
       return <>You rejected <span className="font-medium text-zinc-100">@{data.otherUsername}</span>&apos;s session from <SessionLink sessionId={null} date={data.sessionDate} /></>;
 
     case "backfill_share_answered":
@@ -390,6 +393,22 @@ function SessionInviteReceivedCard({
     }
   }
 
+  /** Swaps this card for the record left once the Session Invite is declined. */
+  function replaceWithDeclined(noLongerAvailable: boolean) {
+    onReplace({
+      ...notif,
+      type: "session_invite_rejected_by_me",
+      data: {
+        type: "session_invite_rejected_by_me",
+        otherUsername: d.inviterUsername,
+        sessionDate: d.sessionDate,
+        sessionLocation: d.sessionLocation,
+        ...(noLongerAvailable && { noLongerAvailable: true }),
+      },
+      invite: { status: "REJECTED" },
+    });
+  }
+
   async function accept() {
     if (!notif.inviteId) return;
     setLoading("accept");
@@ -399,7 +418,12 @@ function SessionInviteReceivedCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "accept" }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        // An invite that can never be accepted was resolved by the attempt: show its record.
+        const refusal: { noLongerAvailable?: boolean } = await res.json().catch(() => ({}));
+        if (refusal.noLongerAvailable) replaceWithDeclined(true);
+        return;
+      }
       const data: { acceptedSessionId: number } = await res.json();
       router.push(`/accepted-sessions/${data.acceptedSessionId}`);
     } finally {
@@ -417,12 +441,7 @@ function SessionInviteReceivedCard({
         body: JSON.stringify({ action: "reject" }),
       });
       if (!res.ok) return;
-      onReplace({
-        ...notif,
-        type: "session_invite_rejected_by_me",
-        data: { type: "session_invite_rejected_by_me", otherUsername: d.inviterUsername, sessionDate: d.sessionDate, sessionLocation: d.sessionLocation },
-        invite: { status: "REJECTED" },
-      });
+      replaceWithDeclined(false);
     } finally {
       setLoading(null);
     }
