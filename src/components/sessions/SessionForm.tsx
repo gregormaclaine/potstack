@@ -78,6 +78,11 @@ export default function SessionForm({
   // Index of the player row currently open in the link modal, or null if closed.
   const [linkingIndex, setLinkingIndex] = useState<number | null>(null);
 
+  // The players the session already had when the form opened.
+  const [initialPlayerIds] = useState(
+    () => new Set((defaultValues?.players ?? []).map((p) => p.playerId))
+  );
+
   // Whether to send session invites to linked players (auto-checked).
   const [sendInvites, setSendInvites] = useState(true);
 
@@ -216,9 +221,12 @@ export default function SessionForm({
     );
   }
 
-  // Count of players that will receive a session invite.
+  // Count of players that will receive a session invite. An edit only shares with
+  // the players new to the session: the others keep the invite they already have.
   const inviteCount = players.filter(
-    (p) => p.linkStatus === "ACCEPTED" || p.newlyLinked
+    (p) =>
+      (p.linkStatus === "ACCEPTED" || p.newlyLinked) &&
+      !(mode === "edit" && initialPlayerIds.has(p.playerId))
   ).length;
 
   // IDs of players whose PENDING link was newly created during this form.

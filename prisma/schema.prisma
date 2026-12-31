@@ -29,6 +29,8 @@ model User {
   ownerLinks               PlayerLink[]      @relation("OwnerLinks")
   linkedLinks              PlayerLink[]      @relation("LinkedLinks")
   sessionInvites           SessionInvite[]   @relation("ReceivedInvites")
+  sentBackfillShares       BackfillShare[]   @relation("SentBackfillShares")
+  receivedBackfillShares   BackfillShare[]   @relation("ReceivedBackfillShares")
   breakdownStats           BreakdownStats[]
   notifications            Notification[]
   events                   Event[]
@@ -130,7 +132,12 @@ model PlayerLink {
   linkedPlayerId Int?    @unique
   linkedPlayer   Player? @relation("LinkedPlayer", fields: [linkedPlayerId], references: [id])
 
+  /// The requester's choice, made with the link request, to send a Backfill
+  /// Share once the link is accepted. Nothing is sent while the link is pending.
+  backfillShareOnAccept Boolean @default(false)
+
   sessionInvites   SessionInvite[]
+  backfillShares   BackfillShare[]
   equivalences     PlayerEquivalence[]
   notifications    Notification[]
   acceptedSessions AcceptedSession[]   @relation("AcceptedSessionLink")
@@ -169,6 +176,37 @@ model SessionInvite {
   invitee         User             @relation("ReceivedInvites", fields: [inviteeId], references: [id], onDelete: Cascade)
   notifications   Notification[]
   acceptedSession AcceptedSession?
+
+  // Set only on a Session Invite created by a Backfill Share.
+  backfillShareId Int?
+  backfillShare   BackfillShare? @relation(fields: [backfillShareId], references: [id], onDelete: SetNull)
+
+  @@index([backfillShareId])
+}
+
+/// Every eligible Owned Session of the sender Shared in one go through a Player
+/// Link, answered by the recipient exactly once. Unrelated to a "backfilled"
+/// Notification, which is one written with a past timestamp.
+model BackfillShare {
+  id        Int      @id @default(autoincrement())
+  status    String   @default("PENDING") // "PENDING" | "ANSWERED"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  linkId Int
+  link   PlayerLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  senderId Int
+  sender   User @relation("SentBackfillShares", fields: [senderId], references: [id], onDelete: Cascade)
+
+  recipientId Int
+  recipient   User @relation("ReceivedBackfillShares", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  sessionInvites SessionInvite[]
+  notifications  Notification[]
+
+  @@index([linkId])
+  @@index([recipientId, status])
 }
 
 model Notification {
@@ -189,6 +227,9 @@ model Notification {
 
   inviteId Int?
   invite   SessionInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
+
+  backfillShareId Int?
+  backfillShare   BackfillShare? @relation(fields: [backfillShareId], references: [id], onDelete: SetNull)
 
   data Json
 }
@@ -218,9 +259,9 @@ model AcceptedSession {
   inviteId        Int?           @unique
   invite          SessionInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
   sessionPlayerId Int            @unique
-  sessionPlayer   SessionPlayer  @relation("AcceptedSessionPlayer", fields: [sessionPlayerId], references: [id], onDelete: SetNull)
-  linkId          Int
-  link            PlayerLink     @relation("AcceptedSessionLink", fields: [linkId], references: [id], onDelete: SetNull)
+  sessionPlayer   SessionPlayer  @relation("AcceptedSessionPlayer", fields: [sessionPlayerId], references: [id], onDelete: Cascade)
+  linkId          Int?
+  link            PlayerLink?    @relation("AcceptedSessionLink", fields: [linkId], references: [id], onDelete: SetNull)
   localLocation   String?
   localNotes      String?
   createdAt       DateTime       @default(now())

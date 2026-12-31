@@ -39,7 +39,8 @@ export type AcceptedSessionDetail = {
   id: number;
   sessionId: number;
   sessionPlayerId: number;
-  linkId: number;
+  /** Null once the Player Link the Shared Session came through has been deleted. */
+  linkId: number | null;
   localLocation: string | null;
   localNotes: string | null;
   myBuyIn: number;
@@ -58,7 +59,7 @@ export type AcceptedSessionDetail = {
     ownerUserId: number;
     ownerPlayer: { name: string } | null;
     linkedPlayer: { name: string } | null;
-  };
+  } | null;
   players: AcceptedSessionPlayer[];
 };
 

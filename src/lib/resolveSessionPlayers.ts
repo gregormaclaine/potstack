@@ -27,25 +27,20 @@ export interface ResolutionResult {
  *  1. PlayerLink graph — if a session player is linked to a real user and the invitee
  *     also has an accepted link with that user, auto-resolve to the invitee's player.
  *  2. PlayerEquivalence keyed by (fromPlayerId, linkId) — remembered manual mappings.
+ *
+ * `linkId` is null for a Shared Session whose Player Link has been deleted. Its Player
+ * Equivalences were deleted with the link, so only the PlayerLink graph applies.
  */
 export async function resolveSessionPlayers(
-  linkId: number,
+  linkId: number | null,
   sessionPlayerId: number,
   sessionId: number,
   inviteeUserId: number,
 ): Promise<ResolutionResult> {
-  const [link, sessionPlayers] = await Promise.all([
-    prisma.playerLink.findUnique({
-      where: { id: linkId },
-      select: { id: true, ownerPlayerId: true, linkedPlayerId: true, ownerUserId: true, linkedUserId: true },
-    }),
-    prisma.sessionPlayer.findMany({
-      where: { sessionId },
-      include: { player: { select: { id: true, name: true } } },
-    }),
-  ]);
-
-  if (!link) return { resolved: [], unresolved: [] };
+  const sessionPlayers = await prisma.sessionPlayer.findMany({
+    where: { sessionId },
+    include: { player: { select: { id: true, name: true } } },
+  });
 
   const otherPlayers = sessionPlayers.filter(sp => sp.id !== sessionPlayerId);
 
@@ -121,7 +116,7 @@ export async function resolveSessionPlayers(
   const linkGraphUnresolved = otherPlayerIds.filter((id) => !linkGraphResolved.has(id));
   const equivalenceMap = new Map<number, { id: number; name: string }>();
 
-  if (linkGraphUnresolved.length > 0) {
+  if (linkGraphUnresolved.length > 0 && linkId !== null) {
     const equivalences = await prisma.playerEquivalence.findMany({
       where: { fromPlayerId: { in: linkGraphUnresolved }, linkId },
       include: { toPlayer: { select: { id: true, name: true } } },

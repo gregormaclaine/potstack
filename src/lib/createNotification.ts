@@ -16,8 +16,10 @@ interface NotificationBase {
 interface WithLink     { linkId: number }
 interface WithInvite   { inviteId: number }
 interface WithSession  { sessionId: number }
+interface WithBackfillShare { backfillShareId: number }
 
-type CreateNotificationArgs = NotificationBase & Partial<WithLink & WithInvite & WithSession>;
+type CreateNotificationArgs = NotificationBase &
+  Partial<WithLink & WithInvite & WithSession & WithBackfillShare>;
 
 /** Adds a Notification to the recipient's feed and, if they didn't cause it, pushes it to them. */
 export async function createNotification(args: CreateNotificationArgs): Promise<void> {
@@ -30,6 +32,7 @@ export async function createNotification(args: CreateNotificationArgs): Promise<
       linkId:    args.linkId   ?? null,
       inviteId:  args.inviteId ?? null,
       sessionId: args.sessionId ?? null,
+      backfillShareId: args.backfillShareId ?? null,
       ...(args.createdAt ? { createdAt: args.createdAt } : {}),
     },
     select: { id: true },
@@ -58,8 +61,8 @@ export async function createNotification(args: CreateNotificationArgs): Promise<
 }
 
 /**
- * A Push replaces an earlier one with the same tag. Editing a Session shares it
- * again as a new Notification, so invites are tagged by Session to not stack up.
+ * A Push replaces an earlier one with the same tag. Sharing a Session again
+ * sends a new Notification, so invites are tagged by Session to not stack up.
  */
 function getPushTag(notificationId: number, { data, sessionId }: CreateNotificationArgs): string {
   return data.type === "session_invite_received" && sessionId !== undefined
@@ -84,5 +87,15 @@ export async function deleteSessionInviteReceivedNotification(
 ): Promise<void> {
   await prisma.notification.deleteMany({
     where: { type: "session_invite_received", inviteId, userId },
+  });
+}
+
+/** Delete all backfill_share_received notifications for a given backfillShareId and userId. */
+export async function deleteBackfillShareReceivedNotification(
+  backfillShareId: number,
+  userId: number,
+): Promise<void> {
+  await prisma.notification.deleteMany({
+    where: { type: "backfill_share_received", backfillShareId, userId },
   });
 }

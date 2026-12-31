@@ -14,7 +14,7 @@ _Avoid_: Game, night
 A **Session** the user recorded themselves.
 
 **Shared Session**:
-A **Session** recorded by another user that the user accepted an invite to, appearing in their own list with their own result.
+A **Session** recorded by another user that the user accepted an invite to, appearing in their own list with their own result. It outlives the **Player Link** it came through: once that link is deleted it carries on with no link.
 _Avoid_: Accepted session, invited session
 
 **Notes**:
@@ -55,7 +55,7 @@ To send a **Session Invite**.
 _Avoid_: Send, invite (as a verb)
 
 **Backfill Share**:
-To **Share**, in one go, every existing **Owned Session** in which a linked **Player** has a recorded result. The recipient receives it as a single thing to accept or decline.
+To **Share**, in one go, every existing **Owned Session** in which a linked **Player** has a recorded result and which was never Shared with them. The recipient receives it as a single thing and answers it once, accepting all of its **Sessions**, some of them, or none; the ones they do not accept are declined.
 _Avoid_: Bulk share, share all, sync
 
 **Player Equivalence**:

@@ -1,3 +1,5 @@
+import type { BackfillShareStatus, SessionInviteStatus } from '@/lib/backfillShare';
+
 export interface PlayerGroup {
   id: number;
   name: string;
@@ -218,7 +220,10 @@ export type NotificationType =
   | 'session_invite_accepted' // shown to session owner
   | 'session_invite_accepted_by_me' // shown to the invitee who accepted
   | 'session_invite_rejected' // shown to session owner
-  | 'session_invite_rejected_by_me'; // shown to the invitee who rejected
+  | 'session_invite_rejected_by_me' // shown to the invitee who rejected
+  | 'backfill_share_received' // shown to the recipient of a Backfill Share
+  | 'backfill_share_answered' // shown to the sender once the recipient has answered
+  | 'backfill_share_answered_by_me'; // shown to the recipient who answered
 
 export type LinkRequestReceivedData = { requesterUsername: string; playerName: string };
 export type LinkAcceptedData = { otherUsername: string; myPlayerName: string };
@@ -254,6 +259,24 @@ export type SessionInviteRejectedByMeData = {
   otherUsername: string;
   sessionDate: string;
   sessionLocation: string | null;
+  /**
+   * Set when the user declined nothing: the Session Invite could never be accepted, as its
+   * entry was already another user's Shared Session, and was resolved for them.
+   */
+  noLongerAvailable?: boolean;
+};
+
+/** `sessionCount` is how many Sessions the Backfill Share held when it was sent. */
+export type BackfillShareReceivedData = { senderUsername: string; sessionCount: number };
+
+/**
+ * How a Backfill Share was answered. `totalCount` is how many Sessions it still held
+ * when answered, and `otherUsername` is the user on the other side of it.
+ */
+export type BackfillShareAnsweredData = {
+  otherUsername: string;
+  acceptedCount: number;
+  totalCount: number;
 };
 
 export type NotificationData =
@@ -266,7 +289,10 @@ export type NotificationData =
   | ({ type: 'session_invite_accepted' } & SessionInviteAcceptedData)
   | ({ type: 'session_invite_accepted_by_me' } & SessionInviteAcceptedByMeData)
   | ({ type: 'session_invite_rejected' } & SessionInviteRejectedData)
-  | ({ type: 'session_invite_rejected_by_me' } & SessionInviteRejectedByMeData);
+  | ({ type: 'session_invite_rejected_by_me' } & SessionInviteRejectedByMeData)
+  | ({ type: 'backfill_share_received' } & BackfillShareReceivedData)
+  | ({ type: 'backfill_share_answered' } & BackfillShareAnsweredData)
+  | ({ type: 'backfill_share_answered_by_me' } & BackfillShareAnsweredData);
 
 export interface CumulativePlayerPoint {
   sessionIndex: number;
@@ -300,9 +326,12 @@ export interface NotificationRow {
   sessionId: number | null;
   linkId: number | null;
   inviteId: number | null;
+  backfillShareId: number | null;
   // Live FK status — null means the record was deleted
   link: { status: string } | null;
-  invite: { status: string } | null;
+  invite: { status: SessionInviteStatus } | null;
+  /** `sessionCount` is how many Sessions the Backfill Share still holds. */
+  backfillShare: { status: BackfillShareStatus; sessionCount: number } | null;
 }
 
 export interface PokerEvent {

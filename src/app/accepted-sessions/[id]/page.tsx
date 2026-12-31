@@ -33,10 +33,11 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
 
   if (!detail) notFound();
 
-  const inviteeIsLinkOwner = userId === detail.link.ownerUserId;
-  const creatorPlayerName = inviteeIsLinkOwner
-    ? (detail.link.ownerPlayer?.name ?? null)
-    : (detail.link.linkedPlayer?.name ?? null);
+  // With no Player Link left, the recorder is no Player of the user's and shows by username.
+  const link = detail.link;
+  const creatorPlayerName = link
+    ? ((userId === link.ownerUserId ? link.ownerPlayer : link.linkedPlayer)?.name ?? null)
+    : null;
 
   const creator = {
     username: detail.session.user.username,
@@ -116,6 +117,7 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
         initialPlayers={detail.players}
         myPlayers={myPlayers}
         creator={creator}
+        canMapPlayers={detail.linkId !== null}
       />
 
       <div className="mt-4 flex justify-start">

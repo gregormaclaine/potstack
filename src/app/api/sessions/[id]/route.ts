@@ -3,7 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { captureEvent } from "@/lib/posthog";
 import { computeAndSaveBreakdownStats } from "@/lib/computeBreakdownStats";
-import { serializeSession, playerInclude, generateSessionInvites } from "@/lib/sessionUtils";
+import {
+  serializeSession,
+  playerInclude,
+  generateSessionInvites,
+  refreshSessionInviteNotifications,
+} from "@/lib/sessionUtils";
+import { planSessionEdit } from "@/lib/sessionEdit";
 import type { CreateSessionBody } from "@/types";
 
 export async function GET(
@@ -40,6 +46,7 @@ export async function PUT(
   const userId = Number(userSession.user.id);
 
   const { id } = await params;
+  const sessionId = Number(id);
   const body: CreateSessionBody = await request.json();
 
   if (!body.date) {
@@ -54,23 +61,68 @@ export async function PUT(
 
   // Verify session belongs to this user
   const existing = await prisma.session.findUnique({
-    where: { id: Number(id), userId },
+    where: { id: sessionId, userId },
   });
   if (!existing) {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
-  // Delete-and-recreate player rows atomically (cascades delete SessionInvite rows too via FK).
-  // Also remove any session_invite_received notifications for this session — their inviteIds
-  // would otherwise be SetNull'd by the cascade, leaving orphaned "pending" notifications that
-  // can't be accepted. generateSessionInvites below will recreate them for the new invites.
-  const session = await prisma.$transaction(async (tx) => {
-    await tx.notification.deleteMany({
-      where: { type: "session_invite_received", sessionId: Number(id) },
+  // Change the Player entries in place: an entry that survives the edit keeps its Session
+  // Invite and the recipient's Shared Session, which a delete-and-recreate would destroy.
+  const { session, plan, recipientUserIds } = await prisma.$transaction(async (tx) => {
+    const [entries, sharedSessions] = await Promise.all([
+      tx.sessionPlayer.findMany({
+        where: { sessionId },
+        select: {
+          id: true,
+          playerId: true,
+          buyIn: true,
+          cashOut: true,
+          profit: true,
+          invite: { select: { status: true } },
+          acceptedSession: { select: { id: true } },
+        },
+      }),
+      tx.acceptedSession.findMany({ where: { sessionId }, select: { userId: true } }),
+    ]);
+    const plan = planSessionEdit({
+      entries: entries.map(({ invite, acceptedSession, ...entry }) => ({
+        ...entry,
+        hasPendingInvite: invite?.status === "PENDING",
+        hasSharedSession: acceptedSession !== null,
+      })),
+      players: body.players ?? [],
+      share: !body.skipInvites,
     });
-    await tx.sessionPlayer.deleteMany({ where: { sessionId: Number(id) } });
-    return tx.session.update({
-      where: { id: Number(id) },
+
+    if (plan.withdrawInviteEntryIds.length) {
+      // The edit took these Players' results away, and nobody receives a Session with no
+      // result of their own: their pending Session Invite goes, with the Notification
+      // offering it. One inside a Backfill Share has no Notification of its own.
+      const withdrawn = { sessionPlayerId: { in: plan.withdrawInviteEntryIds }, status: "PENDING" };
+      await tx.notification.deleteMany({
+        where: { type: "session_invite_received", invite: withdrawn },
+      });
+      await tx.sessionInvite.deleteMany({ where: withdrawn });
+    }
+
+    if (plan.removeEntryIds.length) {
+      // Removing an entry cascades to its Session Invite and Shared Session. The invite's
+      // Notification would only be detached (SetNull) and left unanswerable, so delete it.
+      await tx.notification.deleteMany({
+        where: {
+          type: "session_invite_received",
+          invite: { sessionPlayerId: { in: plan.removeEntryIds } },
+        },
+      });
+      await tx.sessionPlayer.deleteMany({ where: { id: { in: plan.removeEntryIds } } });
+    }
+    for (const { id: entryId, ...result } of plan.update) {
+      await tx.sessionPlayer.update({ where: { id: entryId }, data: result });
+    }
+
+    const session = await tx.session.update({
+      where: { id: sessionId },
       data: {
         date: new Date(body.date),
         location: body.location ?? null,
@@ -78,32 +130,24 @@ export async function PUT(
         buyIn: body.buyIn,
         cashOut: body.cashOut,
         profit: body.cashOut - body.buyIn,
-        players: body.players?.length
-          ? {
-              create: body.players.map((p) => ({
-                playerId: p.playerId,
-                buyIn: p.buyIn ?? null,
-                cashOut: p.cashOut ?? null,
-                profit:
-                  p.buyIn != null && p.cashOut != null
-                    ? p.cashOut - p.buyIn
-                    : null,
-              })),
-            }
-          : undefined,
+        players: plan.add.length ? { create: plan.add } : undefined,
       },
       include: playerInclude,
     });
+
+    return { session, plan, recipientUserIds: sharedSessions.map((shared) => shared.userId) };
   });
 
-  // Re-generate session invites for accepted player links (both directions)
-  if (body.players?.length && !body.skipInvites) {
-    const playerIds = body.players.map((p) => p.playerId);
-    await generateSessionInvites(Number(id), userId, playerIds, session.players, body.pendingLinkPlayerIds ?? []);
+  // A pending Session Invite survives the edit, so its Notification has to show the edited figures.
+  await refreshSessionInviteNotifications(sessionId);
+
+  // Share with the Players new to the Session only: everyone else keeps the Session Invite they have.
+  if (plan.sharePlayerIds.length) {
+    await generateSessionInvites(sessionId, userId, plan.sharePlayerIds, session.players, body.pendingLinkPlayerIds ?? []);
   }
 
   captureEvent(userSession.user.name ?? `userId[${userId}]`, "session updated", {
-    session_id: Number(id),
+    session_id: sessionId,
     buy_in: body.buyIn,
     cash_out: body.cashOut,
     profit: body.cashOut - body.buyIn,
@@ -112,7 +156,8 @@ export async function PUT(
     has_notes: !!body.notes,
   });
 
-  await computeAndSaveBreakdownStats(userId);
+  // The edit also changed, or removed, the Shared Session of everyone who had accepted this Session.
+  await Promise.all([userId, ...recipientUserIds].map((id) => computeAndSaveBreakdownStats(id)));
 
   return NextResponse.json({ session: serializeSession(session) });
 }

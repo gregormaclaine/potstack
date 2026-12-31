@@ -9,10 +9,14 @@ import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import Tooltip from "@/components/ui/Tooltip";
 import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
+import BackfillShareTickBox from "@/components/invites/BackfillShareTickBox";
+import BackfillShareReceivedCard from "@/components/invites/BackfillShareReceivedCard";
+import { AdminIdBadge, timeAgo } from "@/components/invites/notificationParts";
 import { formatDate } from "@/lib/formatters";
 import { useFormatCurrency } from "@/contexts/SettingsContext";
 import { useServerState } from "@/hooks/useServerState";
 import { loadUnreadCount } from "@/lib/unreadCount";
+import { describeAcceptedOfBackfillShare } from "@/lib/backfillShare";
 import type {
   NotificationRow,
   NotificationData,
@@ -21,18 +25,6 @@ import type {
 } from "@/types";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return formatDate(iso);
-}
 
 function StatusPill({ status }: { status: string }) {
   return (
@@ -72,24 +64,17 @@ function SessionLink({ sessionId, date, acceptedSessionId }: { sessionId: number
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
-interface MyPlayer { id: number; name: string }
+interface MyPlayer {
+  id: number;
+  name: string;
+  /** How many Sessions a Backfill Share for this Player would hold right now. */
+  backfillEligibleCount: number;
+}
 
 interface NotificationsFeedProps {
   notifications: NotificationRow[];
   myPlayers: MyPlayer[];
   isAdmin?: boolean;
-}
-
-function AdminIdBadge({ id }: { id: number }) {
-  return (
-    <Tooltip
-      label="Notification ID"
-      content={`ID: ${id}`}
-      className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-zinc-800 text-[10px] text-zinc-500 hover:text-zinc-300 cursor-help"
-    >
-      #
-    </Tooltip>
-  );
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -148,6 +133,18 @@ export default function NotificationsFeed({ notifications, myPlayers, isAdmin = 
           );
         }
 
+        if (data.type === "backfill_share_received") {
+          return (
+            <BackfillShareReceivedCard
+              key={id}
+              notif={notif}
+              d={data}
+              onReplace={(n) => replaceNotif(id, n)}
+              isAdmin={isAdmin}
+            />
+          );
+        }
+
         return (
           <li key={id} className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3">
             <div className="flex items-start justify-between gap-3">
@@ -194,7 +191,16 @@ function NotificationText({ data, sessionId }: { data: NotificationData; session
       return <><span className="font-medium text-zinc-100">@{data.otherUsername}</span> rejected your session from <SessionLink sessionId={sessionId} date={data.sessionDate} /></>;
 
     case "session_invite_rejected_by_me":
+      if (data.noLongerAvailable) {
+        return <><span className="font-medium text-zinc-100">@{data.otherUsername}</span>&apos;s session from <SessionLink sessionId={null} date={data.sessionDate} /> is no longer available</>;
+      }
       return <>You rejected <span className="font-medium text-zinc-100">@{data.otherUsername}</span>&apos;s session from <SessionLink sessionId={null} date={data.sessionDate} /></>;
+
+    case "backfill_share_answered":
+      return <><span className="font-medium text-zinc-100">@{data.otherUsername}</span> accepted {describeAcceptedOfBackfillShare(data.acceptedCount, data.totalCount)} you shared</>;
+
+    case "backfill_share_answered_by_me":
+      return <>You accepted {describeAcceptedOfBackfillShare(data.acceptedCount, data.totalCount)} <span className="font-medium text-zinc-100">@{data.otherUsername}</span> shared with you</>;
 
     default:
       return null;
@@ -216,7 +222,7 @@ function LinkRequestReceivedCard({
   d: LinkRequestReceivedData;
   linkPending: boolean;
   linkId: number;
-  myPlayers: { id: number; name: string }[];
+  myPlayers: MyPlayer[];
   onReplace: (n: NotificationRow) => void;
   isAdmin: boolean;
 }) {
@@ -224,6 +230,12 @@ function LinkRequestReceivedCard({
   const [selectedPlayer, setSelectedPlayer] = useState<ComboboxPlayer | null>(null);
   const [pickError, setPickError] = useState("");
   const [loading, setLoading] = useState<"confirm" | "reject" | null>(null);
+  const [backfillShare, setBackfillShare] = useState(true);
+
+  // How many of the acceptor's Sessions a Backfill Share for the picked Player would
+  // hold. A Player they are creating (id -1) is not among theirs, so it has none.
+  const backfillEligibleCount =
+    myPlayers.find((p) => p.id === selectedPlayer?.id)?.backfillEligibleCount ?? 0;
 
   async function confirmAccept() {
     setPickError("");
@@ -235,6 +247,7 @@ function LinkRequestReceivedCard({
       const body: Record<string, unknown> = { action: "accept" };
       if (isCreating) { body.newPlayerName = selectedPlayer.name; }
       else { body.targetPlayerId = selectedPlayer.id; }
+      body.backfillShare = backfillEligibleCount > 0 && backfillShare;
 
       const res = await fetch(`/api/links/${linkId}`, {
         method: "PATCH",
@@ -294,7 +307,7 @@ function LinkRequestReceivedCard({
       {linkPending && !isAccepting && (
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="ghost" loading={loading === "reject"} onClick={reject}>Reject</Button>
-          <Button size="sm" onClick={() => { setIsAccepting(true); setSelectedPlayer(null); setPickError(""); }}>Accept</Button>
+          <Button size="sm" onClick={() => { setIsAccepting(true); setSelectedPlayer(null); setPickError(""); setBackfillShare(true); }}>Accept</Button>
         </div>
       )}
 
@@ -309,6 +322,11 @@ function LinkRequestReceivedCard({
             onChange={(p) => { setSelectedPlayer(p); setPickError(""); }}
             onConfirm={confirmAccept}
           />
+          {backfillEligibleCount > 0 && (
+            <BackfillShareTickBox sessionCount={backfillEligibleCount} checked={backfillShare} onChange={setBackfillShare}>
+              with @{d.requesterUsername}
+            </BackfillShareTickBox>
+          )}
           {pickError && <p className="text-sm text-red-400">{pickError}</p>}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => { setIsAccepting(false); setPickError(""); }}>Cancel</Button>
@@ -375,6 +393,22 @@ function SessionInviteReceivedCard({
     }
   }
 
+  /** Swaps this card for the record left once the Session Invite is declined. */
+  function replaceWithDeclined(noLongerAvailable: boolean) {
+    onReplace({
+      ...notif,
+      type: "session_invite_rejected_by_me",
+      data: {
+        type: "session_invite_rejected_by_me",
+        otherUsername: d.inviterUsername,
+        sessionDate: d.sessionDate,
+        sessionLocation: d.sessionLocation,
+        ...(noLongerAvailable && { noLongerAvailable: true }),
+      },
+      invite: { status: "REJECTED" },
+    });
+  }
+
   async function accept() {
     if (!notif.inviteId) return;
     setLoading("accept");
@@ -384,7 +418,12 @@ function SessionInviteReceivedCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "accept" }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        // An invite that can never be accepted was resolved by the attempt: show its record.
+        const refusal: { noLongerAvailable?: boolean } = await res.json().catch(() => ({}));
+        if (refusal.noLongerAvailable) replaceWithDeclined(true);
+        return;
+      }
       const data: { acceptedSessionId: number } = await res.json();
       router.push(`/accepted-sessions/${data.acceptedSessionId}`);
     } finally {
@@ -402,12 +441,7 @@ function SessionInviteReceivedCard({
         body: JSON.stringify({ action: "reject" }),
       });
       if (!res.ok) return;
-      onReplace({
-        ...notif,
-        type: "session_invite_rejected_by_me",
-        data: { type: "session_invite_rejected_by_me", otherUsername: d.inviterUsername, sessionDate: d.sessionDate, sessionLocation: d.sessionLocation },
-        invite: { status: "REJECTED" },
-      });
+      replaceWithDeclined(false);
     } finally {
       setLoading(null);
     }

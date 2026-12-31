@@ -1,3 +1,4 @@
+import { countPastSessions, describeAcceptedOfBackfillShare } from '@/lib/backfillShare';
 import { formatDate } from '@/lib/formatters';
 import type { NotificationData } from '@/types';
 
@@ -54,7 +55,20 @@ export function decidePush({
         body: `@${data.otherUsername} declined your session from ${formatSessionDay(data.sessionDate)}`,
       };
 
+    case 'backfill_share_received':
+      return {
+        title: 'Past sessions shared',
+        body: `@${data.senderUsername} shared ${countPastSessions(data.sessionCount)} with you`,
+      };
+
+    case 'backfill_share_answered':
+      return {
+        title: data.acceptedCount === 0 ? 'Past sessions declined' : 'Past sessions accepted',
+        body: `@${data.otherUsername} accepted ${describeAcceptedOfBackfillShare(data.acceptedCount, data.totalCount)} you shared`,
+      };
+
     // These only ever record the recipient's own action.
+    case 'backfill_share_answered_by_me':
     case 'link_rejected_received':
     case 'session_invite_accepted_by_me':
     case 'session_invite_rejected_by_me':

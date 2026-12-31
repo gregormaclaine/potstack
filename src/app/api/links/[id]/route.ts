@@ -6,6 +6,9 @@ import {
   deleteLinkRequestReceivedNotification,
 } from "@/lib/createNotification";
 import { captureEvent } from "@/lib/posthog";
+import { backfillShareParties, backfillSharesOnLinkAccept } from "@/lib/backfillShare";
+import { createBackfillShare } from "@/lib/createBackfillShare";
+import { findEligibleBackfillEntries } from "@/lib/backfillShareEligibility";
 
 export async function GET(
   _request: NextRequest,
@@ -31,7 +34,17 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  return NextResponse.json({ link, equivalenceCount: link._count.equivalences });
+  // How many Sessions a Backfill Share from this user would hold right now.
+  const parties = backfillShareParties(link, userId);
+  const backfillEligibleCount = parties.ok
+    ? (await findEligibleBackfillEntries(userId, parties.senderPlayerId)).length
+    : 0;
+
+  return NextResponse.json({
+    link,
+    equivalenceCount: link._count.equivalences,
+    backfillEligibleCount,
+  });
 }
 
 export async function PATCH(
@@ -45,8 +58,13 @@ export async function PATCH(
   const userId = Number(session.user.id);
 
   const { id } = await params;
-  const body: { action: "accept" | "reject"; targetPlayerId?: number; newPlayerName?: string } =
-    await request.json();
+  const body: {
+    action: "accept" | "reject";
+    targetPlayerId?: number;
+    newPlayerName?: string;
+    /** The acceptor's choice to Backfill Share their own Sessions back to the requester. */
+    backfillShare?: boolean;
+  } = await request.json();
 
   const link = await prisma.playerLink.findUnique({
     where: { id: Number(id) },
@@ -69,7 +87,8 @@ export async function PATCH(
   if (body.action === "reject") {
     const updated = await prisma.playerLink.update({
       where: { id: Number(id) },
-      data: { status: "REJECTED" },
+      // The requester's choice to Backfill Share is discarded with the request.
+      data: { status: "REJECTED", backfillShareOnAccept: false },
     });
 
     // Replace the receiver's pending notification with a "rejected by me" one,
@@ -169,7 +188,29 @@ export async function PATCH(
 
   captureEvent(session.user.name ?? `userId[${userId}]`, "link accepted", {
     link_id: Number(id),
+    backfill_share: body.backfillShare === true,
   });
+
+  // The Backfill Shares chosen for this link, each from whatever is eligible now and
+  // each with its own Notification, Push and tracking event. The link is already
+  // accepted, so one that fails is logged, not returned: its sender can still send it
+  // from the accepted link.
+  for (const { senderUserId, startedFrom } of backfillSharesOnLinkAccept(link, body.backfillShare === true)) {
+    try {
+      const created = await createBackfillShare({ linkId: link.id, senderUserId });
+      if (created.ok) {
+        // Tracked as the sender, who for the requester's choice is not the user accepting.
+        captureEvent(created.senderUsername, "backfill share created", {
+          link_id: link.id,
+          backfill_share_id: created.backfillShareId,
+          session_count: created.sessionCount,
+          started_from: startedFrom,
+        });
+      }
+    } catch (error) {
+      console.error(`Backfill Share on accepting link ${link.id} failed`, error);
+    }
+  }
 
   return NextResponse.json({ link: updated });
 }

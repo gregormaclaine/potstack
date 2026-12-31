@@ -90,7 +90,11 @@ export async function POST(request: NextRequest) {
   }
   const userId = Number(session.user.id);
 
-  const body: { playerId: number; linkedUsername: string } = await request.json();
+  const body: { playerId: number; linkedUsername: string; backfillShare?: boolean } =
+    await request.json();
+  // The requester's choice to Backfill Share once the link is accepted. Only stored
+  // here: nothing is Shared while the link is pending.
+  const backfillShareOnAccept = body.backfillShare === true;
 
   // Verify the player belongs to the current user
   const player = await prisma.player.findUnique({
@@ -129,6 +133,7 @@ export async function POST(request: NextRequest) {
       ownerUserId: userId,
       linkedUserId: target.id,
       status: "PENDING",
+      backfillShareOnAccept,
     },
   });
 
@@ -146,6 +151,7 @@ export async function POST(request: NextRequest) {
   captureEvent(session.user.name ?? `userId[${userId}]`, "link requested", {
     linked_username: body.linkedUsername,
     player_name: player.name,
+    backfill_share_on_accept: backfillShareOnAccept,
   });
 
   return NextResponse.json({ link }, { status: 201 });
