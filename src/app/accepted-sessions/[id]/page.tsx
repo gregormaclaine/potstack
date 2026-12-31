@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
+import BackToSessionsLink from "@/components/sessions/BackToSessionsLink";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
-import Button from "@/components/ui/Button";
 import CurrencyValue from "@/components/ui/CurrencyValue";
 import { formatDate } from "@/lib/formatters";
 import { clsx } from "clsx";
@@ -120,9 +119,7 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
       />
 
       <div className="mt-4 flex justify-start">
-        <Link href="/sessions">
-          <Button variant="ghost" size="sm">← Back to Sessions</Button>
-        </Link>
+        <BackToSessionsLink />
       </div>
       <SessionNav prev={adjacent.prev} next={adjacent.next} />
     </PageWrapper>

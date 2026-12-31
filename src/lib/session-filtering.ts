@@ -37,9 +37,20 @@ export interface SessionCriteria {
   to?: string;
 }
 
+/**
+ * One indivisible piece of the sessions list: an Event with every Session that falls inside it, or a
+ * Session standing alone.
+ */
+export type SessionBlock =
+  | { kind: 'event'; event: PokerEvent; sessions: UnifiedSession[] }
+  | { kind: 'session'; session: UnifiedSession };
+
 export interface SessionListResult {
-  /** The sessions on the resolved page, in display order. */
-  sessions: UnifiedSession[];
+  /**
+   * The blocks on the resolved page, in display order. A block is never divided between pages, so a page
+   * can run past the usual number of Sessions to finish an Event.
+   */
+  blocks: SessionBlock[];
   /** Sessions passing every active filter, across all pages. */
   matchCount: number;
   /** All of the user's sessions, Owned and Shared, whether or not they match. */
@@ -122,20 +133,6 @@ export function sessionsHref(criteria: SessionCriteria): string {
 
   const query = params.toString();
   return query ? `/sessions?${query}` : '/sessions';
-}
-
-/** The edit page URL for a session, carrying the sessions page URL to come back to afterwards. */
-export function editSessionHref(sessionId: number, returnTo: string): string {
-  return `/sessions/${sessionId}/edit?${new URLSearchParams({ returnTo })}`;
-}
-
-/**
- * Where the edit page goes on save or cancel. The value comes from the URL, so anything other than the
- * sessions page itself, with or without a query string, is replaced by the plain sessions page.
- */
-export function parseReturnTarget(value: string | string[] | undefined): string {
-  const target = firstValue(value);
-  return target?.startsWith('/sessions?') ? target : '/sessions';
 }
 
 /** Whether anything is narrowing the list. The page number alone does not. */
@@ -280,23 +277,77 @@ function matchesFilters(session: UnifiedSession, criteria: SessionCriteria, even
   return true;
 }
 
-/** Filters and orders the user's full list of sessions, sums up the matches, and picks out the page the criteria ask for. */
+function blockSize(block: SessionBlock): number {
+  return block.kind === 'event' ? block.sessions.length : 1;
+}
+
+/**
+ * Gathers Sessions, already newest first, under the Events they fall inside. A Session inside several
+ * Events goes to the one starting latest. An Event block sits where its start date falls among the
+ * Sessions left standing alone.
+ */
+function toBlocks(ordered: UnifiedSession[], events: PokerEvent[]): SessionBlock[] {
+  const latestStartFirst = [...events].sort(
+    (a, b) => dayOf(b.startDate).localeCompare(dayOf(a.startDate)) || b.id - a.id,
+  );
+  const eventBlocks = new Map<number, SessionBlock & { kind: 'event' }>();
+  const placed: { day: string; block: SessionBlock }[] = [];
+
+  for (const session of ordered) {
+    const event = latestStartFirst.find(e => isInEvent(session, e));
+    if (!event) {
+      placed.push({ day: dayOf(session.date), block: { kind: 'session', session } });
+      continue;
+    }
+    let block = eventBlocks.get(event.id);
+    if (!block) {
+      block = { kind: 'event', event, sessions: [] };
+      eventBlocks.set(event.id, block);
+      placed.push({ day: dayOf(event.startDate), block });
+    }
+    block.sessions.push(session);
+  }
+
+  // The sort is stable, so Sessions standing alone on the same day keep their order.
+  return placed.sort((a, b) => b.day.localeCompare(a.day)).map(({ block }) => block);
+}
+
+/** Fills each page with whole blocks until it holds a page's worth of Sessions. Always at least one page. */
+function toPages(blocks: SessionBlock[]): SessionBlock[][] {
+  const pages: SessionBlock[][] = [[]];
+  let sessionsOnPage = 0;
+
+  for (const block of blocks) {
+    if (sessionsOnPage >= PAGE_SIZE) {
+      pages.push([]);
+      sessionsOnPage = 0;
+    }
+    pages[pages.length - 1].push(block);
+    sessionsOnPage += blockSize(block);
+  }
+  return pages;
+}
+
+/**
+ * Filters and orders the user's full list of sessions, sums up the matches, and picks out the page the
+ * criteria ask for. Only an unfiltered list is gathered into Events: with a filter active every Session
+ * stands alone.
+ */
 export function listSessions(
   sessions: UnifiedSession[],
   criteria: SessionCriteria,
   events: PokerEvent[] = [],
 ): SessionListResult {
   const ordered = sessions.filter(s => matchesFilters(s, criteria, events)).sort(byNewestFirst);
-  const totalPages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
-  const page = Math.min(criteria.page, totalPages);
-  const start = (page - 1) * PAGE_SIZE;
+  const pages = toPages(toBlocks(ordered, hasActiveFilters(criteria) ? [] : events));
+  const page = Math.min(criteria.page, pages.length);
 
   return {
-    sessions: ordered.slice(start, start + PAGE_SIZE),
+    blocks: pages[page - 1],
     matchCount: ordered.length,
     totalCount: sessions.length,
     netProfit: ordered.reduce((sum, s) => sum + s.profit, 0),
     page,
-    totalPages,
+    totalPages: pages.length,
   };
 }

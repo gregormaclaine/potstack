@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { beginReturn } from "@/lib/list-position";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
@@ -18,7 +19,7 @@ export default function DeleteSessionButton({
     setLoading(true);
     try {
       await fetch(`/api/sessions/${sessionId}`, { method: "DELETE" });
-      router.push("/sessions");
+      router.push(beginReturn(sessionStorage));
       router.refresh();
     } finally {
       setLoading(false);
