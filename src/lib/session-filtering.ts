@@ -1,4 +1,5 @@
 import { getSessionPredominantGroups } from '@/lib/breakdowns';
+import { compareSessionsOldestFirst } from '@/lib/session-order';
 import type { PokerEvent, UnifiedSession } from '@/types';
 
 const PAGE_SIZE = 20;
@@ -143,7 +144,7 @@ export function hasActiveFilters(criteria: SessionCriteria): boolean {
 }
 
 function byNewestFirst(a: UnifiedSession, b: UnifiedSession): number {
-  return Date.parse(b.date) - Date.parse(a.date) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  return compareSessionsOldestFirst(b, a);
 }
 
 /**

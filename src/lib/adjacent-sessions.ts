@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { findAdjacentSessions, type SessionOrderKey } from '@/lib/session-order';
 
 export type SessionStub = {
   id: number;
@@ -6,14 +7,7 @@ export type SessionStub = {
   url: string;
 };
 
-type StubRow = {
-  id: number;
-  source: 'owned' | 'accepted';
-  date: Date;
-  createdAt: Date;
-};
-
-async function fetchAllStubs(userId: number): Promise<StubRow[]> {
+async function fetchAllStubs(userId: number): Promise<SessionOrderKey[]> {
   const [owned, accepted] = await Promise.all([
     prisma.session.findMany({
       where: { userId },
@@ -25,39 +19,27 @@ async function fetchAllStubs(userId: number): Promise<StubRow[]> {
     }),
   ]);
 
-  const rows: StubRow[] = [
+  return [
     ...owned.map(s => ({ id: s.id, source: 'owned' as const, date: s.date, createdAt: s.createdAt })),
     ...accepted.map(a => ({ id: a.id, source: 'accepted' as const, date: a.session.date, createdAt: a.createdAt })),
   ];
-
-  rows.sort((a, b) => {
-    const dateDiff = a.date.getTime() - b.date.getTime();
-    if (dateDiff !== 0) return dateDiff;
-    return a.createdAt.getTime() - b.createdAt.getTime();
-  });
-
-  return rows;
 }
 
-function stubToUrl(stub: StubRow): string {
-  return stub.source === 'owned' ? `/sessions/${stub.id}` : `/accepted-sessions/${stub.id}`;
+function toStub(key: SessionOrderKey | null): SessionStub | null {
+  if (!key) return null;
+  return {
+    id: key.id,
+    source: key.source,
+    url: key.source === 'owned' ? `/sessions/${key.id}` : `/accepted-sessions/${key.id}`,
+  };
 }
 
+/** The sessions before and after the given one across the user's Owned and Shared Sessions together. */
 export async function fetchAdjacentSessions(
   currentId: number,
   currentSource: 'owned' | 'accepted',
   userId: number,
 ): Promise<{ prev: SessionStub | null; next: SessionStub | null }> {
-  const stubs = await fetchAllStubs(userId);
-  const index = stubs.findIndex(s => s.id === currentId && s.source === currentSource);
-
-  if (index === -1) return { prev: null, next: null };
-
-  const prevStub = index > 0 ? stubs[index - 1] : null;
-  const nextStub = index < stubs.length - 1 ? stubs[index + 1] : null;
-
-  return {
-    prev: prevStub ? { id: prevStub.id, source: prevStub.source, url: stubToUrl(prevStub) } : null,
-    next: nextStub ? { id: nextStub.id, source: nextStub.source, url: stubToUrl(nextStub) } : null,
-  };
+  const { prev, next } = findAdjacentSessions(await fetchAllStubs(userId), currentId, currentSource);
+  return { prev: toStub(prev), next: toStub(next) };
 }
