@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useReturnToSessions } from "@/hooks/useReturnToSessions";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
@@ -22,6 +23,7 @@ export default function AcceptedSessionActions({
   originalNotes,
 }: Props) {
   const router = useRouter();
+  const returnToSessions = useReturnToSessions();
   const [localLocation, setLocalLocation] = useServerState(initialLocalLocation ?? "");
   const [editingLocation, setEditingLocation] = useState(false);
   const [savingLocation, setSavingLocation] = useState(false);
@@ -68,7 +70,7 @@ export default function AcceptedSessionActions({
     setRemoving(true);
     await fetch(`/api/accepted-sessions/${acceptedSessionId}`, { method: "DELETE" });
     setRemoving(false);
-    router.push("/sessions");
+    returnToSessions();
   }
 
   return (

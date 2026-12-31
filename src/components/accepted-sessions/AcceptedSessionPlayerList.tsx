@@ -143,9 +143,10 @@ export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPl
       {(playersWithResults.length > 0 || creator.buyIn != null) && (
         <div className="mb-6">
           <h2 className="mb-2 text-sm font-semibold text-zinc-300">Player Results</h2>
-          <div className="overflow-hidden rounded-xl border border-zinc-800">
-            <table className="w-full">
-              <thead className="border-b border-zinc-800 bg-zinc-900">
+          {/* Not `overflow-hidden`, which would clip the Link dropdown, so the corners are rounded on the cells. */}
+          <div className="rounded-xl border border-zinc-800">
+            <table className="w-full [&_thead_th:first-child]:rounded-tl-xl [&_thead_th:last-child]:rounded-tr-xl [&_tbody_tr:last-child_td:first-child]:rounded-bl-xl [&_tbody_tr:last-child_td:last-child]:rounded-br-xl">
+              <thead className="border-b border-zinc-800 [&_th]:bg-zinc-900">
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-zinc-500">Player</th>
                   <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-zinc-500">Buy-in</th>
@@ -153,8 +154,8 @@ export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPl
                   <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-zinc-500">Profit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
-                <tr className="bg-zinc-950">
+              <tbody className="divide-y divide-zinc-800 [&_td]:bg-zinc-950">
+                <tr>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-1.5">
                       <span className="font-medium text-zinc-100">{creator.playerName ?? `@${creator.username}`}</span>
@@ -166,7 +167,7 @@ export default function AcceptedSessionPlayerList({ acceptedSessionId, initialPl
                   <td className="px-4 py-3 text-right"><Badge value={creator.profit} /></td>
                 </tr>
                 {playersWithResults.map((p) => (
-                  <tr key={p.fromPlayerId} className="bg-zinc-950">
+                  <tr key={p.fromPlayerId}>
                     <td className="px-4 py-3">{renderPlayerName(p)}</td>
                     <td className="px-4 py-3 text-right text-sm text-zinc-400"><CurrencyValue value={p.buyIn!} /></td>
                     <td className="px-4 py-3 text-right text-sm text-zinc-400"><CurrencyValue value={p.cashOut!} /></td>

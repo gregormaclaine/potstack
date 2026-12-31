@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
+import BackToSessionsLink from "@/components/sessions/BackToSessionsLink";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
-import Button from "@/components/ui/Button";
 import CurrencyValue from "@/components/ui/CurrencyValue";
 import { formatDate } from "@/lib/formatters";
 import { clsx } from "clsx";
 import { fetchAcceptedSessionDetail } from "@/lib/session-detail";
+import { fetchAdjacentSessions } from "@/lib/adjacent-sessions";
+import SessionNav from "@/components/sessions/SessionNav";
 import AcceptedSessionPlayerList from "@/components/accepted-sessions/AcceptedSessionPlayerList";
 import AcceptedSessionActions from "./AcceptedSessionActions";
 
@@ -20,8 +21,9 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
   const userId = Number(userSession!.user!.id);
   const { id } = await params;
 
-  const [detail, myPlayers] = await Promise.all([
+  const [detail, adjacent, myPlayers] = await Promise.all([
     fetchAcceptedSessionDetail(Number(id), userId),
+    fetchAdjacentSessions(Number(id), 'accepted', userId),
     prisma.player.findMany({
       where: { userId },
       select: { id: true, name: true },
@@ -119,10 +121,9 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
       />
 
       <div className="mt-4 flex justify-start">
-        <Link href="/sessions">
-          <Button variant="ghost" size="sm">← Back to Sessions</Button>
-        </Link>
+        <BackToSessionsLink />
       </div>
+      <SessionNav prev={adjacent.prev} next={adjacent.next} />
     </PageWrapper>
   );
 }

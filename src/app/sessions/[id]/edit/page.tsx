@@ -4,19 +4,16 @@ import { auth } from "@/auth";
 import PageWrapper from "@/components/layout/PageWrapper";
 import SessionForm from "@/components/sessions/SessionForm";
 import { formatDate } from "@/lib/formatters";
-import { parseReturnTarget, type SessionQueryParams } from "@/lib/session-filtering";
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<SessionQueryParams>;
 }
 
-export default async function EditSessionPage({ params, searchParams }: PageProps) {
+export default async function EditSessionPage({ params }: PageProps) {
   const userSession = await auth();
   const userId = Number(userSession!.user!.id);
 
-  const [{ id }, { returnTo }] = await Promise.all([params, searchParams]);
-  const returnUrl = parseReturnTarget(returnTo);
+  const { id } = await params;
 
   const session = await prisma.session.findUnique({
     where: { id: Number(id), userId },
@@ -52,7 +49,7 @@ export default async function EditSessionPage({ params, searchParams }: PageProp
           Recorded {formatDate(session.createdAt, "d MMM yyyy 'at' HH:mm")}
         </p>
       </div>
-      <SessionForm mode="edit" sessionId={session.id} defaultValues={defaultValues} returnUrl={returnUrl} />
+      <SessionForm mode="edit" sessionId={session.id} defaultValues={defaultValues} />
     </PageWrapper>
   );
 }

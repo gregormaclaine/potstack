@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  editSessionHref,
   getSearchSnippets,
   hasActiveFilters,
   listSessions,
-  parseReturnTarget,
   parseSessionCriteria,
   sessionsHref,
+  type SessionBlock,
   type SessionCriteria,
 } from '@/lib/session-filtering';
 import type { PlayerGroup, PokerEvent, UnifiedSession, UnifiedSessionPlayer } from '@/types';
@@ -63,6 +62,138 @@ function playersIn(...groups: (PlayerGroup | null)[]): UnifiedSessionPlayer[] {
   return groups.map((group, i) => ({ ...makePlayer(i + 1), group }));
 }
 
+/** The ids of the Sessions a block shows, in display order. */
+function idsOf(block: SessionBlock): number[] {
+  return block.kind === 'event' ? block.sessions.map(s => s.id) : [block.session.id];
+}
+
+/** A Session on the given day of March 2026. */
+function onMarch(day: number, overrides: Partial<UnifiedSession> & { id: number }): UnifiedSession {
+  return makeSession({ date: new Date(Date.UTC(2026, 2, day)).toISOString(), ...overrides });
+}
+
+describe('Event blocks', () => {
+  it('collects the Sessions inside an Event into one block, placed by the Event start date', () => {
+    const sessions = [onMarch(20, { id: 1 }), onMarch(13, { id: 2 }), onMarch(11, { id: 3 }), onMarch(5, { id: 4 })];
+    const event = makeEvent({ id: 7 });
+
+    const { blocks } = listSessions(sessions, { page: 1 }, [event]);
+
+    expect(blocks).toEqual([
+      { kind: 'session', session: sessions[0] },
+      { kind: 'event', event, sessions: [sessions[1], sessions[2]] },
+      { kind: 'session', session: sessions[3] },
+    ]);
+  });
+
+  it('puts a Shared Session inside the Event it falls in', () => {
+    const sessions = [onMarch(12, { id: 1, source: 'accepted', profit: 30 }), onMarch(11, { id: 1, profit: -10 })];
+    const event = makeEvent({ id: 7 });
+
+    expect(listSessions(sessions, { page: 1 }, [event]).blocks).toEqual([{ kind: 'event', event, sessions }]);
+  });
+
+  it('includes the first and last days of the Event', () => {
+    const sessions = [onMarch(15, { id: 1 }), onMarch(14, { id: 2 }), onMarch(10, { id: 3 }), onMarch(9, { id: 4 })];
+
+    const { blocks } = listSessions(sessions, { page: 1 }, [makeEvent({ id: 7 })]);
+
+    expect(blocks.map(block => [block.kind, idsOf(block)])).toEqual([
+      ['session', [1]],
+      ['event', [2, 3]],
+      ['session', [4]],
+    ]);
+  });
+
+  it('shows a Session inside two overlapping Events once, under the later-starting Event', () => {
+    const trip = makeEvent({ id: 1, startDate: '2026-03-01T00:00:00.000Z', endDate: '2026-03-31T00:00:00.000Z' });
+    const festival = makeEvent({ id: 2, startDate: '2026-03-10T00:00:00.000Z', endDate: '2026-03-14T00:00:00.000Z' });
+    const sessions = [onMarch(20, { id: 1 }), onMarch(12, { id: 2 }), onMarch(5, { id: 3 })];
+
+    const { blocks } = listSessions(sessions, { page: 1 }, [trip, festival]);
+
+    expect(blocks).toEqual([
+      { kind: 'event', event: festival, sessions: [sessions[1]] },
+      { kind: 'event', event: trip, sessions: [sessions[0], sessions[2]] },
+    ]);
+  });
+
+  it('leaves out an Event with no Sessions', () => {
+    const sessions = [onMarch(20, { id: 1 })];
+
+    expect(listSessions(sessions, { page: 1 }, [makeEvent({ id: 7 })]).blocks).toEqual([
+      { kind: 'session', session: sessions[0] },
+    ]);
+  });
+
+  it('shows a filtered list flat, with no Event blocks', () => {
+    const sessions = [onMarch(12, { id: 1, location: 'The Vic' }), onMarch(11, { id: 2, location: 'The Vic' })];
+
+    const { blocks } = listSessions(sessions, { page: 1, text: 'vic' }, [makeEvent({ id: 7 })]);
+
+    expect(blocks.map(block => block.kind)).toEqual(['session', 'session']);
+  });
+});
+
+describe('pagination around Events', () => {
+  /** `count` Sessions on consecutive days going back from `newestDay`, a day of the year 2026, with ids from `firstId` up. */
+  const run = (firstId: number, count: number, newestDay: number) =>
+    Array.from({ length: count }, (_, i) =>
+      makeSession({ id: firstId + i, profit: 1, date: new Date(Date.UTC(2026, 0, newestDay - i)).toISOString() }),
+    );
+  const isoDay = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString();
+  const pagesOf = (sessions: UnifiedSession[], events: PokerEvent[], criteria: Partial<SessionCriteria> = {}) => {
+    const { totalPages } = listSessions(sessions, { page: 1, ...criteria }, events);
+    return Array.from({ length: totalPages }, (_, i) => listSessions(sessions, { page: i + 1, ...criteria }, events));
+  };
+
+  // Newest first: 18 Sessions alone (days 200-183), an Event of 6 (days 182-177), then 21 alone (days 176-156).
+  const sessions = [...run(1, 18, 200), ...run(19, 6, 182), ...run(25, 21, 176)];
+  const event = makeEvent({ id: 7, startDate: isoDay(177), endDate: isoDay(182) });
+
+  it('brings an Event that crosses the end of a page onto that page whole', () => {
+    const pages = pagesOf(sessions, [event]);
+
+    expect(pages.map(page => page.blocks.flatMap(idsOf).length)).toEqual([24, 20, 1]);
+    expect(pages[0].blocks.at(-1)).toMatchObject({ kind: 'event', sessions: sessions.slice(18, 24) });
+    expect(pages[1].blocks.every(block => block.kind === 'session')).toBe(true);
+  });
+
+  it('shows every Session exactly once across the pages, newest first', () => {
+    expect(pagesOf(sessions, [event]).flatMap(page => page.blocks.flatMap(idsOf))).toEqual(sessions.map(s => s.id));
+  });
+
+  it('counts pages by blocks and shows the last page when the requested page is beyond the end', () => {
+    expect(listSessions(sessions, { page: 99 }, [event])).toMatchObject({ page: 3, totalPages: 3, matchCount: 45 });
+    expect(listSessions(sessions, { page: 99 }, [event]).blocks.flatMap(idsOf)).toEqual([45]);
+  });
+
+  it('starts a new page for an Event once the page already holds 20 Sessions', () => {
+    const exact = [...run(1, 20, 200), ...run(21, 6, 180)];
+    const pages = pagesOf(exact, [makeEvent({ id: 7, startDate: isoDay(175), endDate: isoDay(180) })]);
+
+    expect(pages.map(page => page.blocks.flatMap(idsOf).length)).toEqual([20, 6]);
+  });
+
+  it('keeps an Event with more Sessions than a page whole', () => {
+    const big = [...run(1, 5, 200), ...run(6, 30, 195), ...run(36, 3, 165)];
+    const pages = pagesOf(big, [makeEvent({ id: 7, startDate: isoDay(166), endDate: isoDay(195) })]);
+
+    expect(pages.map(page => page.blocks.flatMap(idsOf).length)).toEqual([35, 3]);
+  });
+
+  it('pages a filtered list 20 Sessions at a time, dividing what would be an Event', () => {
+    const pages = pagesOf(sessions, [event], { from: '2026-01-01' });
+
+    expect(pages.map(page => page.blocks.length)).toEqual([20, 20, 5]);
+    expect(pages[0]).toMatchObject({ matchCount: 45, totalCount: 45, netProfit: 45 });
+  });
+
+  it('leaves the counts and net profit of an unfiltered list unchanged by Events', () => {
+    expect(listSessions(sessions, { page: 2 }, [event])).toMatchObject({ matchCount: 45, totalCount: 45, netProfit: 45 });
+  });
+});
+
 describe('ordering', () => {
   it('orders Owned and Shared Sessions together by date, then creation time, newest first', () => {
     const sessions = [
@@ -84,7 +215,7 @@ describe('ordering', () => {
 
     const result = listSessions(sessions, { page: 1 });
 
-    expect(result.sessions.map(s => s.id)).toEqual([3, 1, 4, 2]);
+    expect(result.blocks.flatMap(idsOf)).toEqual([3, 1, 4, 2]);
   });
 });
 
@@ -99,7 +230,7 @@ describe('pagination', () => {
   );
 
   it('splits Owned and Shared Sessions into pages of 20, each appearing exactly once', () => {
-    const pages = [1, 2, 3].map(page => listSessions(sessions, { page }).sessions.map(s => s.id));
+    const pages = [1, 2, 3].map(page => listSessions(sessions, { page }).blocks.flatMap(idsOf));
 
     expect(pages.map(ids => ids.length)).toEqual([20, 20, 5]);
     expect(pages.flat()).toEqual(sessions.map(s => s.id));
@@ -114,12 +245,12 @@ describe('pagination', () => {
     const result = listSessions(sessions, { page: 99 });
 
     expect(result.page).toBe(3);
-    expect(result.sessions.map(s => s.id)).toEqual([41, 42, 43, 44, 45]);
+    expect(result.blocks.flatMap(idsOf)).toEqual([41, 42, 43, 44, 45]);
   });
 
   it('gives a single empty page when there are no sessions', () => {
     expect(listSessions([], { page: 4 })).toMatchObject({
-      sessions: [],
+      blocks: [],
       totalCount: 0,
       page: 1,
       totalPages: 1,
@@ -152,7 +283,7 @@ describe('page number in the query parameters', () => {
 
 describe('free-text search', () => {
   const search = (text: string, sessions: UnifiedSession[]) =>
-    listSessions(sessions, { page: 1, text }).sessions.map(s => s.id);
+    listSessions(sessions, { page: 1, text }).blocks.flatMap(idsOf).sort((a, b) => a - b);
 
   it('matches Notes or location, ignoring case', () => {
     const sessions = [
@@ -210,7 +341,7 @@ describe('Event filter', () => {
 
     const result = listSessions(sessions, { page: 1, eventId: 7 }, [other, vegas]);
 
-    expect(result.sessions.map(s => s.id)).toEqual([2, 3, 4]);
+    expect(result.blocks.flatMap(idsOf)).toEqual([2, 3, 4]);
   });
 });
 
@@ -222,7 +353,7 @@ describe('date range filter', () => {
     makeSession({ id: 4, date: '2026-03-11T00:00:00.000Z', notes: 'Dodgy dealer' }),
   ];
   const idsFor = (filters: Partial<SessionCriteria>, events: PokerEvent[] = []) =>
-    listSessions(sessions, { page: 1, ...filters }, events).sessions.map(s => s.id);
+    listSessions(sessions, { page: 1, ...filters }, events).blocks.flatMap(idsOf);
 
   it('keeps sessions on or after a start date alone', () => {
     expect(idsFor({ from: '2026-03-13' })).toEqual([1, 2]);
@@ -266,7 +397,7 @@ describe('Player filter', () => {
     makeSession({ id: 4 }),
   ];
   const matchingIds = (playerIds: number[], from = sessions) =>
-    listSessions(from, { page: 1, playerIds }).sessions.map(s => s.id);
+    listSessions(from, { page: 1, playerIds }).blocks.flatMap(idsOf).sort((a, b) => a - b);
 
   it('keeps only sessions the selected Player played in', () => {
     expect(matchingIds([tom])).toEqual([1, 2]);
@@ -303,7 +434,7 @@ describe('Player filter', () => {
     ];
     const criteria = { page: 1, playerIds: [tom], text: 'dealer', eventId: 7, from: '2026-03-12' };
 
-    expect(listSessions(candidates, criteria, [makeEvent({ id: 7 })]).sessions.map(s => s.id)).toEqual([1]);
+    expect(listSessions(candidates, criteria, [makeEvent({ id: 7 })]).blocks.flatMap(idsOf)).toEqual([1]);
   });
 
   it('combines with the Player Group filter as AND', () => {
@@ -315,7 +446,7 @@ describe('Player filter', () => {
     ];
 
     expect(
-      listSessions(candidates, { page: 1, playerIds: [2], playerGroupIds: [UNI.id] }).sessions.map(s => s.id),
+      listSessions(candidates, { page: 1, playerIds: [2], playerGroupIds: [UNI.id] }).blocks.flatMap(idsOf),
     ).toEqual([1]);
   });
 });
@@ -329,7 +460,7 @@ describe('Player Group filter', () => {
     makeSession({ id: 5, players: [] }),
   ];
   const matching = (playerGroupIds: (number | null)[]) =>
-    listSessions(sessions, { page: 1, playerGroupIds }).sessions.map(s => s.id);
+    listSessions(sessions, { page: 1, playerGroupIds }).blocks.flatMap(idsOf).sort((a, b) => a - b);
 
   it('keeps sessions where the Player Group is predominant, not those with a minority Player from it', () => {
     expect(matching([UNI.id])).toEqual([1, 3]);
@@ -358,8 +489,8 @@ describe('Player Group filter', () => {
       makeSession({ id: 2, source: 'accepted', players: [unknown] }),
     ];
 
-    expect(listSessions(shared, { page: 1, playerGroupIds: [UNI.id] }).sessions.map(s => s.id)).toEqual([1]);
-    expect(listSessions(shared, { page: 1, playerGroupIds: [null] }).sessions.map(s => s.id)).toEqual([2]);
+    expect(listSessions(shared, { page: 1, playerGroupIds: [UNI.id] }).blocks.flatMap(idsOf)).toEqual([1]);
+    expect(listSessions(shared, { page: 1, playerGroupIds: [null] }).blocks.flatMap(idsOf)).toEqual([2]);
   });
 
   it('combines with the other filters as AND', () => {
@@ -370,7 +501,7 @@ describe('Player Group filter', () => {
     ];
     const criteria = { page: 1, text: 'vic', playerGroupIds: [UNI.id] };
 
-    expect(listSessions(atVic, criteria).sessions.map(s => s.id)).toEqual([1]);
+    expect(listSessions(atVic, criteria).blocks.flatMap(idsOf)).toEqual([1]);
   });
 });
 
@@ -454,7 +585,7 @@ describe('summary', () => {
 
   it('is zero with one empty page when nothing matches', () => {
     expect(listSessions([makeSession({ id: 1, profit: 40 })], { page: 3, text: 'zebra' })).toEqual({
-      sessions: [],
+      blocks: [],
       matchCount: 0,
       totalCount: 1,
       netProfit: 0,
@@ -598,45 +729,6 @@ describe('sessions page URL', () => {
     };
 
     expect(parseSessionCriteria(paramsOf(sessionsHref(criteria)), known)).toEqual(criteria);
-  });
-});
-
-describe('returning from editing a Session', () => {
-  /** The return target the edit page would read from an edit link. */
-  const returnTargetOf = (href: string) =>
-    parseReturnTarget(new URL(href, 'http://localhost').searchParams.get('returnTo') ?? undefined);
-
-  it('links to the edit page of the Session', () => {
-    expect(new URL(editSessionHref(7, '/sessions?q=vic&page=2'), 'http://localhost').pathname).toBe('/sessions/7/edit');
-  });
-
-  it.each([
-    '/sessions',
-    '/sessions?page=3',
-    '/sessions?q=Tom+%26+Sarah+%2B+50%25+%231&page=2',
-    '/sessions?some-later-filter=1%2C2&page=2',
-  ])('comes back to the list it was opened from: %s', listHref => {
-    expect(returnTargetOf(editSessionHref(7, listHref))).toBe(listHref);
-  });
-
-  it.each([
-    [undefined],
-    [''],
-    [[]],
-    ['https://evil.example/sessions'],
-    ['//evil.example/sessions?page=2'],
-    ['/\\\\evil.example/sessions'],
-    ['javascript:alert(1)//sessions?'],
-    [' /sessions?page=2'],
-    ['sessions?page=2'],
-    ['/dashboard'],
-    ['/sessionsevil'],
-    ['/sessions/7'],
-    ['/sessions/../dashboard'],
-    ['/dashboard?next=/sessions?page=2'],
-    [['https://evil.example', '/sessions?page=2']],
-  ])('falls back to the plain sessions page when the return target is %j', value => {
-    expect(parseReturnTarget(value)).toBe('/sessions');
   });
 });
 
