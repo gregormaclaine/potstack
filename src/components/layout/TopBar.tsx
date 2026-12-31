@@ -4,15 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AvatarMenu from "@/components/layout/AvatarMenu";
 import UnreadBadge from "@/components/layout/UnreadBadge";
+import { useReturnToSessions } from "@/hooks/useReturnToSessions";
 import { SECTIONS, getPageNavigation, hasNavigation } from "@/lib/navigation";
 
 /** Phone header: page title, Notifications bell and account menu. Desktop uses the Navbar. */
 export default function TopBar() {
   const pathname = usePathname();
+  const returnToSessions = useReturnToSessions();
 
   if (!hasNavigation(pathname)) return null;
 
   const { title, parent } = getPageNavigation(pathname);
+  const isSessionPage = /^\/(sessions|accepted-sessions)\/\d+/.test(pathname);
   const parentSection = SECTIONS.find(({ href }) => href === parent);
 
   return (
@@ -22,6 +25,12 @@ export default function TopBar() {
           <Link
             href={parentSection.href}
             aria-label={`Back to ${parentSection.label}`}
+            onNavigate={(event) => {
+              // From a Session, back means the list where the user left it.
+              if (!isSessionPage) return;
+              event.preventDefault();
+              returnToSessions();
+            }}
             className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center text-zinc-300"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">

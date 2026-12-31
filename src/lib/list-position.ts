@@ -17,6 +17,15 @@ interface StoredPosition extends ListPosition {
   returning: boolean;
 }
 
+/**
+ * This tab's storage. It is reached for only inside each call, as a browser that blocks storage throws on
+ * the very mention of `sessionStorage`.
+ */
+export const tabStorage: PositionStorage = {
+  getItem: key => window.sessionStorage.getItem(key),
+  setItem: (key, value) => window.sessionStorage.setItem(key, value),
+};
+
 const STORAGE_KEY = 'sessions_list_position';
 const PLAIN_LIST = '/sessions';
 

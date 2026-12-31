@@ -136,12 +136,12 @@ describe('Event blocks', () => {
 });
 
 describe('pagination around Events', () => {
-  /** `count` Sessions on consecutive days going back from the given day of 2026, with ids from `firstId` up. */
-  const run = (firstId: number, count: number, lastDayOfYear: number) =>
+  /** `count` Sessions on consecutive days going back from `newestDay`, a day of the year 2026, with ids from `firstId` up. */
+  const run = (firstId: number, count: number, newestDay: number) =>
     Array.from({ length: count }, (_, i) =>
-      makeSession({ id: firstId + i, profit: 1, date: new Date(Date.UTC(2026, 0, lastDayOfYear - i)).toISOString() }),
+      makeSession({ id: firstId + i, profit: 1, date: new Date(Date.UTC(2026, 0, newestDay - i)).toISOString() }),
     );
-  const dayOfYear = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString();
+  const isoDay = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString();
   const pagesOf = (sessions: UnifiedSession[], events: PokerEvent[], criteria: Partial<SessionCriteria> = {}) => {
     const { totalPages } = listSessions(sessions, { page: 1, ...criteria }, events);
     return Array.from({ length: totalPages }, (_, i) => listSessions(sessions, { page: i + 1, ...criteria }, events));
@@ -149,7 +149,7 @@ describe('pagination around Events', () => {
 
   // Newest first: 18 Sessions alone (days 200-183), an Event of 6 (days 182-177), then 21 alone (days 176-156).
   const sessions = [...run(1, 18, 200), ...run(19, 6, 182), ...run(25, 21, 176)];
-  const event = makeEvent({ id: 7, startDate: dayOfYear(177), endDate: dayOfYear(182) });
+  const event = makeEvent({ id: 7, startDate: isoDay(177), endDate: isoDay(182) });
 
   it('brings an Event that crosses the end of a page onto that page whole', () => {
     const pages = pagesOf(sessions, [event]);
@@ -170,14 +170,14 @@ describe('pagination around Events', () => {
 
   it('starts a new page for an Event once the page already holds 20 Sessions', () => {
     const exact = [...run(1, 20, 200), ...run(21, 6, 180)];
-    const pages = pagesOf(exact, [makeEvent({ id: 7, startDate: dayOfYear(175), endDate: dayOfYear(180) })]);
+    const pages = pagesOf(exact, [makeEvent({ id: 7, startDate: isoDay(175), endDate: isoDay(180) })]);
 
     expect(pages.map(page => page.blocks.flatMap(idsOf).length)).toEqual([20, 6]);
   });
 
   it('keeps an Event with more Sessions than a page whole', () => {
     const big = [...run(1, 5, 200), ...run(6, 30, 195), ...run(36, 3, 165)];
-    const pages = pagesOf(big, [makeEvent({ id: 7, startDate: dayOfYear(166), endDate: dayOfYear(195) })]);
+    const pages = pagesOf(big, [makeEvent({ id: 7, startDate: isoDay(166), endDate: isoDay(195) })]);
 
     expect(pages.map(page => page.blocks.flatMap(idsOf).length)).toEqual([35, 3]);
   });
