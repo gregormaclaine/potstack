@@ -13,6 +13,7 @@ import PlayingGraphClustersTable from "./PlayingGraphClustersTable";
 import PlayingGraphDataQuality from "./PlayingGraphDataQuality";
 import PlayingGraphPersonPanel from "./PlayingGraphPersonPanel";
 import { CLUSTER_COLORS, clusterColor, countOf } from "./playingGraphDisplay";
+import { clusterForce, collideForce } from "./playingGraphForces";
 import type {
   PlayingCluster,
   PlayingGraphPayload,
@@ -42,10 +43,29 @@ const WINDOW_LABELS: Record<PlayingGraphWindow, string> = {
   "90d": "Last 90 days",
 };
 
-/** Users are sized by how many People they have sat with. */
+/** Room kept clear around every node, so that two never touch and a label has somewhere to sit. */
+const NODE_PADDING = 6;
+/** Clear space kept between two clusters' nodes, wide enough that their outlines stay apart too. */
+const CLUSTER_GAP = 2 * OUTLINE_PADDING + 12;
+/** How long a line settles at, and how hard it pulls, inside a cluster and between two. */
+const LINK_WITHIN_CLUSTER = { distance: 45, strength: 0.12 };
+const LINK_BETWEEN_CLUSTERS = { distance: 60, strength: 0.05 };
+
+/** Users are sized by how many People they have sat with, up to about three times a Person without an account. */
 function nodeRadius(node: PlayingGraphPerson): number {
   if (node.userId === null) return NO_ACCOUNT_RADIUS;
-  return 6 + Math.sqrt(node.peopleSatWith) * 1.5;
+  return 5 + Math.sqrt(node.peopleSatWith) * 0.9;
+}
+
+function endCluster(end: SharedSessionsLink["source"]): number | undefined {
+  return typeof end === "object" ? end.cluster : undefined;
+}
+
+function linkLayout(link: SharedSessionsLink) {
+  const source = endCluster(link.source);
+  return source !== undefined && source === endCluster(link.target)
+    ? LINK_WITHIN_CLUSTER
+    : LINK_BETWEEN_CLUSTERS;
 }
 
 function nodeText(node: PlayingGraphPerson): string {
@@ -297,7 +317,7 @@ export default function PlayingGraph() {
           if (instance) paintClusterOutlines(instance.graphData().nodes, ctx, scale);
         })
         .linkWidth(linkWidth)
-        .cooldownTicks(120)
+        .cooldownTicks(200)
         .d3AlphaDecay(0.03)
         .d3VelocityDecay(0.3)
         .onEngineStop(() => {
@@ -305,6 +325,14 @@ export default function PlayingGraph() {
           needsFitRef.current = false;
           instance?.zoomToFit(400, 40);
         });
+      instance
+        .d3Force("collide", collideForce<PersonNode>(nodeRadius, NODE_PADDING))
+        .d3Force("cluster", clusterForce<PersonNode>(nodeRadius, CLUSTER_GAP));
+      instance
+        .d3Force("link")
+        ?.distance((link: SharedSessionsLink) => linkLayout(link).distance)
+        .strength((link: SharedSessionsLink) => linkLayout(link).strength);
+      instance.d3Force("charge")?.strength(-60);
       // The instance is itself a function, so handing it over bare would have React call it as an updater.
       const created = instance;
       setGraph(() => created);
