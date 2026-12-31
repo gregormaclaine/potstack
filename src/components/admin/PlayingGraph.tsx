@@ -305,7 +305,9 @@ export default function PlayingGraph() {
           needsFitRef.current = false;
           instance?.zoomToFit(400, 40);
         });
-      setGraph(instance);
+      // The instance is itself a function, so handing it over bare would have React call it as an updater.
+      const created = instance;
+      setGraph(() => created);
     });
 
     return () => {
