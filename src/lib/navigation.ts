@@ -25,6 +25,7 @@ const PAGES: { pattern: RegExp; page: PageNavigation }[] = [
   { pattern: /^\/sessions\/[^/]+$/, page: { title: "Session", parent: "/sessions" } },
   { pattern: /^\/sessions\/[^/]+\/edit$/, page: { title: "Edit Session", parent: "/sessions" } },
   { pattern: /^\/accepted-sessions\/[^/]+$/, page: { title: "Shared Session", parent: "/sessions" } },
+  { pattern: /^\/links\/[^/]+\/matches$/, page: { title: "Match Players", parent: "/players" } },
   { pattern: /^\/breakdowns\/group-sessions$/, page: { title: "Group Sessions", parent: "/breakdowns" } },
   { pattern: /^\/breakdowns\/stats$/, page: { title: "Statistical Analysis", parent: "/breakdowns" } },
   { pattern: /^\/notifications$/, page: { title: "Notifications" } },

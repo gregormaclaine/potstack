@@ -11,12 +11,16 @@ export default function PlayerCombobox({
   onChange,
   onConfirm,
   placeholder,
+  ariaLabel,
+  autoFocus,
 }: {
   players: ComboboxPlayer[];
   value: ComboboxPlayer | null;
   onChange: (p: ComboboxPlayer | null) => void;
   onConfirm?: () => void;
   placeholder?: string;
+  ariaLabel?: string;
+  autoFocus?: boolean;
 }) {
   const [query, setQuery] = useState(value?.name ?? "");
   const [open, setOpen] = useState(false);
@@ -62,6 +66,8 @@ export default function PlayerCombobox({
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={handleKeyDown}
         enterKeyHint="done"
+        aria-label={ariaLabel}
+        autoFocus={autoFocus}
         placeholder={placeholder ?? "Search or type a new player name…"}
         className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
       />
