@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { resolveSessionPlayers } from "@/lib/resolveSessionPlayers";
+import { resolveSessionPlayers, toAcceptedSessionPlayers } from "@/lib/resolveSessionPlayers";
 import { captureEvent } from "@/lib/posthog";
-import type { AcceptedSessionPlayer } from "@/types";
 
 export async function GET(
   _request: NextRequest,
@@ -39,27 +38,8 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { resolved, unresolved } = await resolveSessionPlayers(accepted.linkId, accepted.sessionPlayerId, accepted.sessionId, userId);
-  const resolvedMap = new Map(resolved.map((r) => [r.fromPlayerId, r]));
-  const clashes = new Map(unresolved.map((u) => [u.fromPlayerId, u.clash]));
-
-  const players: AcceptedSessionPlayer[] = accepted.session.players.map((sp) => {
-    const isMe = sp.id === accepted.sessionPlayerId;
-    const match = resolvedMap.get(sp.playerId);
-    return {
-      fromPlayerId: sp.playerId,
-      fromPlayerName: sp.player.name,
-      toPlayerId: match?.toPlayerId ?? null,
-      toPlayerName: match?.toPlayerName ?? null,
-      buyIn: sp.buyIn,
-      cashOut: sp.cashOut,
-      profit: sp.profit,
-      isMe,
-      resolvedVia: match?.resolvedVia ?? null,
-      linkedUsername: match?.linkedUsername ?? null,
-      clash: clashes.get(sp.playerId) ?? null,
-    };
-  });
+  const resolution = await resolveSessionPlayers(accepted.linkId, accepted.sessionPlayerId, accepted.sessionId, userId);
+  const players = toAcceptedSessionPlayers(accepted.session.players, accepted.sessionPlayerId, resolution);
 
   return NextResponse.json({
     id: accepted.id,

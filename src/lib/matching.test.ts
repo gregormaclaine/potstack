@@ -583,13 +583,42 @@ describe('suggestions', () => {
     });
   });
 
-  it('goes by the name when Ben has Matched several Players to one of his', () => {
+  it('suggests nothing when Ben has Matched several Players to one of his, even if a name fits', () => {
     const state = makeState({
       sharedSessions: [makeSession(1, [110], { 110: 'Tom' })],
       equivalences: [{ fromPlayerId: TOM.id, toPlayerId: 110 }, { fromPlayerId: CARA.id, toPlayerId: 110 }],
     });
 
-    expect(suggestions(state)).toEqual({ 110: ['Tom', 'same_name'] });
+    expect(suggestions(state)).toEqual({});
+  });
+
+  it('suggests no partial name when several Players have the same name', () => {
+    const state = makeState({
+      ownPlayers: own('Tom', 'tom', 'Tom Smith'),
+      sharedSessions: [makeSession(1, [110], { 110: 'Tom' })],
+    });
+
+    expect(suggestions(state)).toEqual({});
+  });
+
+  it('still suggests nothing when a Save would refuse one of several fitting equally', () => {
+    const state = makeState({
+      ownPlayers: own('Tom', 'tom', 'Tom Smith'),
+      sharedSessions: [makeSession(1, [110, CAZ], { 110: 'Tom' })],
+      equivalences: [match(CAZ, { id: 50 })],
+    });
+
+    expect(suggestions(state)).toEqual({});
+  });
+
+  it('goes on to a weaker reason when a Save would refuse every stronger fit', () => {
+    const state = makeState({
+      ownPlayers: own('Tom', 'Tom Smith'),
+      sharedSessions: [makeSession(1, [110, CAZ], { 110: 'Tom' })],
+      equivalences: [match(CAZ, { id: 50 })],
+    });
+
+    expect(suggestions(state)).toEqual({ 110: ['Tom Smith', 'partial_name'] });
   });
 
   it('suggests nothing that a Save would refuse', () => {
@@ -689,6 +718,21 @@ describe('buildMatchState', () => {
   it('has no account for someone only one of the two users is linked with', () => {
     expect(build({ acceptedLinks: [WITH_BEN, makeLink([BEN_USER, CAZ], [CARA_USER, 302])] }).accounts).toEqual([]);
     expect(build({ acceptedLinks: [WITH_BEN, makeLink([USER, CARA.id], [CARA_USER, 301])] }).accounts).toEqual([]);
+  });
+
+  it('resolves a Player who stands for two accounts if the user is linked with either', () => {
+    const DAN_USER = 4;
+    const cazIsCara = makeLink([BEN_USER, CAZ], [CARA_USER, 302]);
+    const cazIsDan = { ...makeLink([DAN_USER, 401], [BEN_USER, CAZ]), ownerUsername: 'dan' };
+    const withCara = makeLink([USER, CARA.id], [CARA_USER, 301]);
+    const withDan = { ...makeLink([USER, TOM.id], [DAN_USER, 402]), linkedUsername: 'dan' };
+    const asCara = [{ fromPlayerId: CAZ, toPlayerId: CARA.id, username: 'cara' }];
+
+    expect(build({ acceptedLinks: [WITH_BEN, cazIsCara, cazIsDan, withCara] }).accounts).toEqual(asCara);
+    expect(build({ acceptedLinks: [WITH_BEN, cazIsDan, cazIsCara, withCara] }).accounts).toEqual(asCara);
+    // Linked with both, the answer is one of them and the same one in any order.
+    expect(build({ acceptedLinks: [WITH_BEN, cazIsCara, cazIsDan, withCara, withDan] }).accounts).toEqual(asCara);
+    expect(build({ acceptedLinks: [withDan, withCara, cazIsDan, cazIsCara, WITH_BEN] }).accounts).toEqual(asCara);
   });
 
   it('keeps the Equivalences of both users that are about Players in the Shared Sessions', () => {

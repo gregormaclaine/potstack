@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
 import MatchPlayerRow, { type DraftTarget } from "@/components/matches/MatchPlayerRow";
 import Button from "@/components/ui/Button";
+import { isNewPlayer } from "@/components/ui/PlayerCombobox";
 import Skeleton from "@/components/ui/Skeleton";
 import {
   listPlayersToMatch,
@@ -30,7 +31,7 @@ type Draft = Map<number, DraftTarget>;
 const SECTIONS: { status: MatchRow["status"]; title: string }[] = [
   { status: "unmatched", title: "Unmatched" },
   { status: "matched", title: "Matched" },
-  { status: "account", title: "Matched through their account" },
+  { status: "account", title: "Linked through their account" },
 ];
 
 async function loadMatches(linkId: number): Promise<View> {
@@ -54,7 +55,7 @@ async function loadMatches(linkId: number): Promise<View> {
 function toChanges(draft: Draft): MatchChange[] {
   return [...draft].map(([fromPlayerId, target]) => ({
     fromPlayerId,
-    target: target === null ? null : target.id === -1 ? { newName: target.name } : { playerId: target.id },
+    target: target === null ? null : isNewPlayer(target) ? { newName: target.name } : { playerId: target.id },
   }));
 }
 

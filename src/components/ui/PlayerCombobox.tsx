@@ -5,6 +5,14 @@ import { clsx } from "clsx";
 
 export interface ComboboxPlayer { id: number; name: string }
 
+/** The id of a Player the user typed a name for, who does not exist yet. */
+const NEW_PLAYER_ID = -1;
+
+/** Whether this choice is a name to create a Player with, rather than an existing one. */
+export function isNewPlayer(player: ComboboxPlayer): boolean {
+  return player.id === NEW_PLAYER_ID;
+}
+
 export default function PlayerCombobox({
   players,
   value,
@@ -14,6 +22,7 @@ export default function PlayerCombobox({
   placeholder,
   ariaLabel,
   autoFocus,
+  inSheet = false,
 }: {
   players: ComboboxPlayer[];
   value: ComboboxPlayer | null;
@@ -24,6 +33,8 @@ export default function PlayerCombobox({
   placeholder?: string;
   ariaLabel?: string;
   autoFocus?: boolean;
+  /** In a `Modal`: on phones the list takes up room of its own, so that the bottom sheet grows to show it. */
+  inSheet?: boolean;
 }) {
   const [query, setQuery] = useState(value?.name ?? "");
   const [open, setOpen] = useState(false);
@@ -36,7 +47,7 @@ export default function PlayerCombobox({
   );
   const exactMatch = matched.some((p) => p.name.toLowerCase() === trimmed.toLowerCase());
   const showAdd = trimmed.length > 0 && !exactMatch;
-  const options: ComboboxPlayer[] = showAdd ? [...matched, { id: -1, name: trimmed }] : matched;
+  const options: ComboboxPlayer[] = showAdd ? [...matched, { id: NEW_PLAYER_ID, name: trimmed }] : matched;
   const isOpen = open && options.length > 0;
 
   function select(opt: ComboboxPlayer) {
@@ -51,7 +62,7 @@ export default function PlayerCombobox({
       e.preventDefault();
       if (isOpen && activeIndex >= 0) { select(options[activeIndex]); return; }
       if (value && onConfirm) { onConfirm(); return; }
-      if (trimmed && matched.length === 0) { select({ id: -1, name: trimmed }); return; }
+      if (trimmed && matched.length === 0) { select({ id: NEW_PLAYER_ID, name: trimmed }); return; }
       return;
     }
     if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex((i) => Math.min(i + 1, options.length - 1)); }
@@ -75,7 +86,12 @@ export default function PlayerCombobox({
         className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
       />
       {isOpen && (
-        <ul className="absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 shadow-lg">
+        <ul
+          className={clsx(
+            "absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-zinc-700 bg-zinc-900 shadow-lg",
+            inSheet && "max-sm:static",
+          )}
+        >
           {options.map((opt, i) => (
             <li key={opt.id}>
               <button
@@ -84,11 +100,11 @@ export default function PlayerCombobox({
                 className={clsx(
                   "w-full px-3 py-2 text-left text-sm transition-colors",
                   i === activeIndex ? "bg-emerald-700 text-white"
-                    : opt.id === -1 ? "text-emerald-400 hover:bg-zinc-800"
+                    : isNewPlayer(opt) ? "text-emerald-400 hover:bg-zinc-800"
                     : "text-zinc-200 hover:bg-zinc-800"
                 )}
               >
-                {opt.id === -1
+                {isNewPlayer(opt)
                   ? <span className="flex items-center gap-1"><span className="text-emerald-400">+</span> Create &ldquo;{trimmed}&rdquo;</span>
                   : opt.name}
               </button>

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
-import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
+import PlayerCombobox, { isNewPlayer, type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
 import type { AcceptedSessionClash, AcceptedSessionPlayer } from "@/types";
 
 /** Why a saved Match shows as unmatched in this Shared Session. */
@@ -70,7 +70,7 @@ export default function MatchPlayerModal({ acceptedSessionId, player, myPlayers,
       setError("Choose one of your players, or create one.");
       return;
     }
-    void send("save", selected.id === -1 ? { newPlayerName: selected.name } : { toPlayerId: selected.id });
+    void send("save", isNewPlayer(selected) ? { newPlayerName: selected.name } : { toPlayerId: selected.id });
   }
 
   return (
@@ -93,7 +93,7 @@ export default function MatchPlayerModal({ acceptedSessionId, player, myPlayers,
           <p className="mb-2 text-sm text-zinc-400">
             {currentName ? "Which other player of yours is this?" : "Which of your players is this?"}
           </p>
-          <PlayerCombobox players={myPlayers} value={selected} onChange={setSelected} onConfirm={save} />
+          <PlayerCombobox players={myPlayers} value={selected} onChange={setSelected} onConfirm={save} inSheet />
           {isCurrent && <p className="mt-2 text-xs text-zinc-400">Already matched to {currentName}.</p>}
           {error && <p role="alert" className="mt-2 text-xs text-red-400">{error}</p>}
         </div>

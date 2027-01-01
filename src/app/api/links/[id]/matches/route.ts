@@ -2,22 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { captureEvent } from "@/lib/posthog";
 import { loadMatchState } from "@/lib/loadMatchState";
-import { saveMatches, type SaveMatchesResult } from "@/lib/saveMatches";
+import { isId, matchFailureResponse, parseMatchTarget } from "@/lib/matchRequest";
+import { saveMatches } from "@/lib/saveMatches";
 import type { MatchChange } from "@/lib/matching";
 
 function parseChange(row: unknown): MatchChange | null {
   if (typeof row !== "object" || row === null || !("fromPlayerId" in row) || !("target" in row)) return null;
-  const { fromPlayerId, target } = row;
-  if (typeof fromPlayerId !== "number" || !Number.isInteger(fromPlayerId)) return null;
-  if (target === null) return { fromPlayerId, target };
-  if (typeof target !== "object" || ("playerId" in target && "newName" in target)) return null;
-  if ("playerId" in target && typeof target.playerId === "number" && Number.isInteger(target.playerId)) {
-    return { fromPlayerId, target: { playerId: target.playerId } };
-  }
-  if ("newName" in target && typeof target.newName === "string") {
-    return { fromPlayerId, target: { newName: target.newName } };
-  }
-  return null;
+  const target = parseMatchTarget(row.target);
+  return isId(row.fromPlayerId) && target !== undefined ? { fromPlayerId: row.fromPlayerId, target } : null;
 }
 
 function parseChanges(body: unknown): MatchChange[] | null {
@@ -25,28 +17,6 @@ function parseChanges(body: unknown): MatchChange[] | null {
   const rows: unknown[] = body.changes;
   const changes = rows.map(parseChange);
   return changes.every((change) => change !== null) ? changes : null;
-}
-
-function failureResponse(failure: Extract<SaveMatchesResult, { ok: false }>) {
-  switch (failure.reason) {
-    case "link_not_found":
-      return NextResponse.json({ error: "Link not found" }, { status: 404 });
-    case "not_a_party":
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    case "link_not_accepted":
-      return NextResponse.json({ error: "Link is not accepted" }, { status: 400 });
-    case "refused":
-      return NextResponse.json(
-        { error: "Some matches can't be saved.", refusals: failure.refusals },
-        { status: 422 },
-      );
-    // Other requests kept changing the user's Players while this one was writing.
-    case "conflict":
-      return NextResponse.json(
-        { error: "Your players changed while you were saving. Try again." },
-        { status: 409 },
-      );
-  }
 }
 
 /**
@@ -66,7 +36,7 @@ export async function GET(
   const { id } = await params;
   const result = await loadMatchState(Number(id), userId);
 
-  if (!result.ok) return failureResponse(result);
+  if (!result.ok) return matchFailureResponse(result);
 
   return NextResponse.json({ otherUsername: result.otherUsername, state: result.state });
 }
@@ -100,7 +70,7 @@ export async function PATCH(
 
   const result = await saveMatches({ linkId, userId, changes });
 
-  if (!result.ok) return failureResponse(result);
+  if (!result.ok) return matchFailureResponse(result);
 
   const { counts, matches } = result;
 

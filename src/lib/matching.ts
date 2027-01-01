@@ -91,6 +91,22 @@ export function sessionMatchClashes<A extends { id: number }, M extends { id: nu
   );
 }
 
+/**
+ * The two ends of a Player Link as one of its users sees them, given what each user's Player is:
+ * `mine` is the user's own Player, standing for the other user, and `theirs` the other user's,
+ * standing for the user.
+ */
+export function sidesOfLink<O, L>(
+  link: { ownerUserId: number },
+  userId: number,
+  ownerPlayer: O,
+  linkedPlayer: L,
+): { mine: O | L; theirs: O | L } {
+  return link.ownerUserId === userId
+    ? { mine: ownerPlayer, theirs: linkedPlayer }
+    : { mine: linkedPlayer, theirs: ownerPlayer };
+}
+
 /** The parts of a Player Link that decide who can Match through it. */
 export interface MatchLink {
   status: string;
@@ -117,9 +133,13 @@ export function matchParties(link: MatchLink, userId: number): MatchParties {
   if (!isOwner && link.linkedUserId !== userId) return { ok: false, reason: 'not_a_party' };
   if (link.status !== 'ACCEPTED' || link.linkedPlayerId === null) return { ok: false, reason: 'link_not_accepted' };
 
-  return isOwner
-    ? { ok: true, otherUserId: link.linkedUserId, myPlayerForOtherId: link.ownerPlayerId, otherPlayerForMeId: link.linkedPlayerId }
-    : { ok: true, otherUserId: link.ownerUserId, myPlayerForOtherId: link.linkedPlayerId, otherPlayerForMeId: link.ownerPlayerId };
+  const { mine, theirs } = sidesOfLink(link, userId, link.ownerPlayerId, link.linkedPlayerId);
+  return {
+    ok: true,
+    otherUserId: isOwner ? link.linkedUserId : link.ownerUserId,
+    myPlayerForOtherId: mine,
+    otherPlayerForMeId: theirs,
+  };
 }
 
 export interface MatchPlayer {
@@ -175,6 +195,26 @@ function accountsOf(userId: number, links: AcceptedLink[]): { userId: number; us
 }
 
 /**
+ * Which of the user's own Players each Player of another user is through an account, keyed by the
+ * other user's Player. One Player can stand for two accounts, one for each side it has in a Player
+ * Link, and is resolved if the user is linked with either. The lowest ids decide where there is a
+ * choice, so that everything resolving accounts agrees whatever order it reads the links in.
+ */
+export function resolveAccounts<P extends { id: number }>(
+  theirs: { playerId: number; userId: number }[],
+  mine: { userId: number; player: P }[],
+): Map<number, P> {
+  const myPlayers = [...mine].sort((a, b) => a.userId - b.userId || a.player.id - b.player.id);
+  const resolved = new Map<number, P>();
+  for (const { playerId } of theirs) {
+    const accountIds = new Set(theirs.filter(row => row.playerId === playerId).map(row => row.userId));
+    const account = myPlayers.find(row => accountIds.has(row.userId));
+    if (account) resolved.set(playerId, account.player);
+  }
+  return resolved;
+}
+
+/**
  * Puts together a `MatchState` from stored rows. The user may be sent the result, so it holds
  * nothing about a Player the other user never shared with them.
  */
@@ -190,12 +230,18 @@ export function buildMatchState(
   const ownIds = new Set(ownPlayers.map(player => player.id));
   const sharedIds = new Set(sharedSessions.flatMap(session => session.entries.map(entry => entry.playerId)));
 
-  const myAccounts = new Map(accountsOf(rows.userId, rows.acceptedLinks).map(account => [account.userId, account]));
-  const accounts = accountsOf(rows.otherUserId, rows.acceptedLinks).flatMap(theirs => {
-    const mine = myAccounts.get(theirs.userId);
-    if (!mine || !sharedIds.has(theirs.playerId)) return [];
-    return [{ fromPlayerId: theirs.playerId, toPlayerId: mine.playerId, username: theirs.username }];
-  });
+  const resolvedAccounts = resolveAccounts(
+    accountsOf(rows.otherUserId, rows.acceptedLinks).filter(theirs => sharedIds.has(theirs.playerId)),
+    accountsOf(rows.userId, rows.acceptedLinks).map(({ userId, playerId, username }) => ({
+      userId,
+      player: { id: playerId, username },
+    })),
+  );
+  const accounts = [...resolvedAccounts].map(([fromPlayerId, { id, username }]) => ({
+    fromPlayerId,
+    toPlayerId: id,
+    username,
+  }));
 
   const equivalences = rows.equivalences.filter(
     ({ fromPlayerId, toPlayerId }) =>
@@ -248,8 +294,11 @@ interface ListedPlayer extends MatchPlayer {
   sessions: { sessionId: number; date: string }[];
 }
 
-/** Who each listed Player is: the id of one of the user's own Players, or the name of one not created yet. */
-type Targets = Map<number, number | string>;
+/** Who a listed Player is: the id of one of the user's own Players, or the name of one not created yet. */
+type TargetKey = number | string;
+
+/** Who each listed Player is, by their id. */
+type Targets = Map<number, TargetKey>;
 
 /** The rows of a `MatchState`, arranged for the rules to look things up in. */
 interface MatchIndex {
@@ -307,7 +356,7 @@ function savedTargets(index: MatchIndex): Targets {
 /** Who this Player would sit beside as the same Person, if they were `target` among `targets`. */
 function clashesOf(
   player: ListedPlayer,
-  target: number | string,
+  target: TargetKey,
   targets: Targets,
   index: MatchIndex,
   myPlayerForOtherId: number,
@@ -385,7 +434,7 @@ function foldName(name: string): string {
 
 /** What a Save would leave each changed Player as: a target, null for no Match, or why not. */
 type ResolvedChange = { fromPlayerId: number } & (
-  | { target: number | string | null }
+  | { target: TargetKey | null }
   | { refusal: Exclude<MatchRefusal['reason'], 'taken'> }
 );
 
@@ -396,7 +445,7 @@ function resolveChanges(state: MatchState, index: MatchIndex, changes: MatchChan
 
   // The first spelling of a new name is the one every row with that name gets.
   const newNames = new Map<string, string>();
-  const findByName = (name: string): number | string => {
+  const findByName = (name: string): TargetKey => {
     const folded = foldName(name);
     const existing =
       state.ownPlayers.find(player => player.name === name) ??
@@ -495,8 +544,16 @@ export function planMatches(state: MatchState, changes: MatchChange[]): MatchPla
   return refusals.length > 0 ? { ok: false, refusals } : plan;
 }
 
-/** The most likely Player for one of the other user's, going only by who they are, not by what a Save allows. */
-function likeliestPlayer(listed: ListedPlayer, state: MatchState): MatchSuggestion | null {
+/**
+ * The most likely Player for one of the other user's: the only one to fit the strongest reason for
+ * which a Save allows any. Several fitting it equally are no answer, and a weaker reason doesn't
+ * tell them apart, so there is none then.
+ */
+function likeliestPlayer(
+  listed: ListedPlayer,
+  state: MatchState,
+  isAllowed: (player: MatchPlayer) => boolean,
+): MatchSuggestion | null {
   const theirName = foldName(listed.name);
   const theirMatches = new Set(
     state.equivalences.filter(row => row.toPlayerId === listed.id).map(row => row.fromPlayerId),
@@ -512,15 +569,13 @@ function likeliestPlayer(listed: ListedPlayer, state: MatchState): MatchSuggesti
 
   for (const reason of SUGGESTION_REASONS) {
     const fitting = state.ownPlayers.filter(fits[reason]);
-    // Several fitting equally is no answer, so a weaker reason may still tell them apart.
-    if (fitting.length === 1) return { player: fitting[0], reason };
+    if (fitting.some(isAllowed)) return fitting.length === 1 ? { player: fitting[0], reason } : null;
   }
   return null;
 }
 
 /**
- * What to suggest for each unmatched Player not in the draft. A suggestion a Save would refuse
- * is dropped. Where two can't both be accepted the stronger stays, and neither if they are equal,
+ * What to suggest for each unmatched Player not in the draft, never what a Save would refuse. Where two can't both be accepted the stronger stays, and neither if they are equal,
  * since choosing would be a guess.
  */
 function suggestMatches(state: MatchState, index: MatchIndex, draft: MatchChange[]): Map<number, MatchSuggestion> {
@@ -530,10 +585,10 @@ function suggestMatches(state: MatchState, index: MatchIndex, draft: MatchChange
   const candidates: { listed: ListedPlayer; suggestion: MatchSuggestion }[] = [];
   for (const listed of index.listed.values()) {
     if (drafted.has(listed.id) || index.accounts.has(listed.id) || index.matches.has(listed.id)) continue;
-    const suggestion = likeliestPlayer(listed, state);
-    if (!suggestion) continue;
-    if (clashesOf(listed, suggestion.player.id, after, index, state.myPlayerForOtherId).length > 0) continue;
-    candidates.push({ listed, suggestion });
+    const isAllowed = (player: MatchPlayer) =>
+      clashesOf(listed, player.id, after, index, state.myPlayerForOtherId).length === 0;
+    const suggestion = likeliestPlayer(listed, state, isAllowed);
+    if (suggestion) candidates.push({ listed, suggestion });
   }
 
   const strength = ({ reason }: MatchSuggestion) => SUGGESTION_REASONS.indexOf(reason);

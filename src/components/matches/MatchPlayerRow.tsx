@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import Button from "@/components/ui/Button";
-import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
+import PlayerCombobox, { isNewPlayer, type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
 import { formatDate } from "@/lib/formatters";
 import { matchRefusalMessage } from "@/lib/matchRefusalMessage";
 import type { MatchClash, MatchPlayer, MatchRefusal, MatchRow, MatchSuggestion } from "@/lib/matching";
 
-/** An unsaved choice: a Player of the user's, a new one with id -1 as the combobox gives it, or null to remove the Match. */
+/** An unsaved choice: a Player of the user's, a new one as `isNewPlayer` tells, or null to remove the Match. */
 export type DraftTarget = ComboboxPlayer | null;
 
 interface MatchPlayerRowProps {
@@ -102,7 +102,7 @@ export default function MatchPlayerRow({
             ) : (
               <p className="text-amber-300">Match removed</p>
             )}
-            <p className="text-xs text-zinc-500">{target?.id === -1 ? "New player, not saved yet" : "Not saved yet"}</p>
+            <p className="text-xs text-zinc-500">{target && isNewPlayer(target) ? "New player, not saved yet" : "Not saved yet"}</p>
           </div>
           <div className="flex shrink-0">
             {target && <Button size="sm" variant="ghost" onClick={() => setChanging(true)}>Change</Button>}

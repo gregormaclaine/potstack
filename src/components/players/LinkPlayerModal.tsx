@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
@@ -37,6 +37,7 @@ export default function LinkPlayerModal({
   const [error, setError] = useState("");
   /** The user's own Matches through this link and who is left, or null while unknown. */
   const [matchCounts, setMatchCounts] = useState<{ matched: number; unmatched: number } | null>(null);
+  const [checkingUnlink, setCheckingUnlink] = useState(false);
   const [confirmingUnlink, setConfirmingUnlink] = useState(false);
   const [backfillEligibleCount, setBackfillEligibleCount] = useState(0);
   const [confirmingBackfill, setConfirmingBackfill] = useState(false);
@@ -51,21 +52,33 @@ export default function LinkPlayerModal({
   const isAccepted = existingLink?.status === "ACCEPTED";
   const isRejected = existingLink?.status === "REJECTED";
 
-  // What an accepted link offers: who is left to Match, what unlinking would lose, and past Sessions to Share.
-  useEffect(() => {
-    if (!isAccepted || !existingLink) return;
-    fetch(`/api/links/${existingLink.id}`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Link details failed with ${r.status}`);
-        return r.json();
-      })
-      .then((d: { matchedCount: number; unmatchedCount: number; backfillEligibleCount: number }) => {
-        setMatchCounts({ matched: d.matchedCount, unmatched: d.unmatchedCount });
-        setBackfillEligibleCount(d.backfillEligibleCount);
-      })
+  /** What an accepted link offers now: who is left to Match, what unlinking would lose, and past Sessions to Share. */
+  const loadDetails = useCallback(async (linkId: number) => {
+    try {
+      const res = await fetch(`/api/links/${linkId}`);
+      if (!res.ok) throw new Error(`Link details failed with ${res.status}`);
+      const d: { matchedCount: number; unmatchedCount: number; backfillEligibleCount: number } = await res.json();
+      setMatchCounts({ matched: d.matchedCount, unmatched: d.unmatchedCount });
+      setBackfillEligibleCount(d.backfillEligibleCount);
+      return d;
+    } catch {
       // Left unknown, so that unlinking still warns.
-      .catch(() => undefined);
-  }, [isAccepted, existingLink]);
+      setMatchCounts(null);
+      return null;
+    }
+  }, []);
+
+  const acceptedLinkId = isAccepted ? existingLink?.id : undefined;
+  useEffect(() => {
+    if (acceptedLinkId === undefined) return;
+    // Read again on coming back to this tab, since the Match page can be open in another.
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadDetails(acceptedLinkId);
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [acceptedLinkId, loadDetails]);
 
   // When requesting a link, how many Sessions a Backfill Share would hold right now,
   // so the tick box can say what it offers. It stays hidden if this fails.
@@ -152,6 +165,16 @@ export default function LinkPlayerModal({
     } finally {
       setCancelling(false);
     }
+  }
+
+  /** Unlinks at once only if that is sure to lose no Match, going by what is saved now. */
+  async function startUnlink() {
+    if (!existingLink) return;
+    setCheckingUnlink(true);
+    const details = await loadDetails(existingLink.id);
+    setCheckingUnlink(false);
+    if (details?.matchedCount === 0) await cancelLink();
+    else setConfirmingUnlink(true);
   }
 
   async function sendBackfillShare() {
@@ -277,10 +300,8 @@ export default function LinkPlayerModal({
             {isAccepted && !confirmingUnlink && (
               <Button
                 variant="danger"
-                onClick={() => {
-                  if (matchCounts?.matched === 0) cancelLink();
-                  else setConfirmingUnlink(true);
-                }}
+                loading={checkingUnlink || cancelling}
+                onClick={startUnlink}
               >
                 Unlink
               </Button>

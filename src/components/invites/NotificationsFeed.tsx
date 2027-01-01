@@ -8,7 +8,7 @@ import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import Tooltip from "@/components/ui/Tooltip";
-import PlayerCombobox, { type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
+import PlayerCombobox, { isNewPlayer, type ComboboxPlayer } from "@/components/ui/PlayerCombobox";
 import BackfillShareTickBox from "@/components/invites/BackfillShareTickBox";
 import BackfillShareReceivedCard from "@/components/invites/BackfillShareReceivedCard";
 import { AdminIdBadge, timeAgo } from "@/components/invites/notificationParts";
@@ -233,7 +233,7 @@ function LinkRequestReceivedCard({
   const [backfillShare, setBackfillShare] = useState(true);
 
   // How many of the acceptor's Sessions a Backfill Share for the picked Player would
-  // hold. A Player they are creating (id -1) is not among theirs, so it has none.
+  // hold. A Player they are creating is not among theirs, so it has none.
   const backfillEligibleCount =
     myPlayers.find((p) => p.id === selectedPlayer?.id)?.backfillEligibleCount ?? 0;
 
@@ -243,7 +243,7 @@ function LinkRequestReceivedCard({
 
     setLoading("confirm");
     try {
-      const isCreating = selectedPlayer.id === -1;
+      const isCreating = isNewPlayer(selectedPlayer);
       const body: Record<string, unknown> = { action: "accept" };
       if (isCreating) { body.newPlayerName = selectedPlayer.name; }
       else { body.targetPlayerId = selectedPlayer.id; }

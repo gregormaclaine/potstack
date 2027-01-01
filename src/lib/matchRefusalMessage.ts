@@ -10,7 +10,7 @@ export function matchRefusalMessage(refusal: MatchRefusal): string {
     case "not_shared":
       return "This player isn't in any session shared with you.";
     case "has_account":
-      return "This player is already matched through their account.";
+      return "This player is already linked through their account.";
     case "blank_name":
       return "Enter a name.";
     case "unknown_target":

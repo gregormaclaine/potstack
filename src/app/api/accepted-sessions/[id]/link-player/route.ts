@@ -3,21 +3,22 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { captureEvent } from "@/lib/posthog";
 import { matchRefusalMessage } from "@/lib/matchRefusalMessage";
+import { isId, matchFailureResponse, parseMatchTarget } from "@/lib/matchRequest";
 import { saveMatches } from "@/lib/saveMatches";
 import type { MatchChange } from "@/lib/matching";
 
-interface LinkPlayerBody {
-  fromPlayerId: number;
-  /** Null removes the Match. */
-  toPlayerId?: number | null;
-  newPlayerName?: string;
-}
+/** The change a request asks for. Reads `{ fromPlayerId, toPlayerId }` or `{ fromPlayerId, newPlayerName }`, or null if it is neither. */
+function parseBody(body: unknown): MatchChange | null {
+  if (typeof body !== "object" || body === null || !("fromPlayerId" in body) || !isId(body.fromPlayerId)) return null;
+  const { fromPlayerId } = body;
+  const toPlayerId = "toPlayerId" in body ? body.toPlayerId : undefined;
+  const newPlayerName = "newPlayerName" in body ? body.newPlayerName : undefined;
+  if (toPlayerId !== undefined && newPlayerName !== undefined) return null;
 
-/** The change a request asks for, or undefined when it names none. */
-function requestedTarget({ toPlayerId, newPlayerName }: LinkPlayerBody): MatchChange["target"] | undefined {
-  if (toPlayerId) return { playerId: toPlayerId };
-  if (newPlayerName?.trim()) return { newName: newPlayerName };
-  return toPlayerId === null ? null : undefined;
+  const target = parseMatchTarget(
+    newPlayerName !== undefined ? { newName: newPlayerName } : toPlayerId === null ? null : { playerId: toPlayerId },
+  );
+  return target === undefined ? null : { fromPlayerId, target };
 }
 
 const LINK_GONE_ERROR =
@@ -38,15 +39,10 @@ export async function POST(
   const userId = Number(userSession.user.id);
   const { id } = await params;
 
-  const body: LinkPlayerBody = await request.json();
-
-  if (!body.fromPlayerId) {
-    return NextResponse.json({ error: "fromPlayerId is required" }, { status: 400 });
-  }
-  const target = requestedTarget(body);
-  if (target === undefined) {
+  const change = parseBody(await request.json().catch(() => null));
+  if (!change) {
     return NextResponse.json(
-      { error: "toPlayerId (null to remove the match) or newPlayerName is required" },
+      { error: "fromPlayerId and one of toPlayerId (null to remove the match) or newPlayerName are required" },
       { status: 400 }
     );
   }
@@ -71,7 +67,7 @@ export async function POST(
   }
 
   const fromSessionPlayer = await prisma.sessionPlayer.findUnique({
-    where: { sessionId_playerId: { sessionId: accepted.sessionId, playerId: body.fromPlayerId } },
+    where: { sessionId_playerId: { sessionId: accepted.sessionId, playerId: change.fromPlayerId } },
     select: { id: true },
   });
   // The invitee's own row is already settled by the Player Link, so it can't be Matched either.
@@ -79,29 +75,17 @@ export async function POST(
     return NextResponse.json({ error: "Player is not in this session" }, { status: 400 });
   }
 
-  const result = await saveMatches({ linkId, userId, changes: [{ fromPlayerId: body.fromPlayerId, target }] });
+  const result = await saveMatches({ linkId, userId, changes: [change] });
 
   if (!result.ok) {
-    switch (result.reason) {
-      // The Player Link was deleted after the Shared Session was read.
-      case "link_not_found":
-      case "link_not_accepted":
-        return NextResponse.json({ error: LINK_GONE_ERROR }, { status: 409 });
-      case "not_a_party":
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      case "refused": {
-        const [refusal] = result.refusals;
-        return NextResponse.json(
-          { error: matchRefusalMessage(refusal) },
-          { status: refusal.reason === "unknown_target" ? 404 : 422 }
-        );
-      }
-      case "conflict":
-        return NextResponse.json(
-          { error: "Your players changed while you were saving. Try again." },
-          { status: 409 }
-        );
+    // The Player Link was deleted after the Shared Session was read.
+    if (result.reason === "link_not_found" || result.reason === "link_not_accepted") {
+      return NextResponse.json({ error: LINK_GONE_ERROR }, { status: 409 });
     }
+    if (result.reason === "refused") {
+      return NextResponse.json({ error: matchRefusalMessage(result.refusals[0]) }, { status: 422 });
+    }
+    return matchFailureResponse(result);
   }
 
   captureEvent(userSession.user.name ?? `userId[${userId}]`, "matches saved", {
