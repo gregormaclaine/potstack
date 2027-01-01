@@ -26,7 +26,7 @@ export async function POST(
 
   const accepted = await prisma.acceptedSession.findUnique({
     where: { id: Number(id) },
-    select: { userId: true, linkId: true },
+    select: { userId: true, linkId: true, sessionId: true, sessionPlayerId: true },
   });
 
   if (!accepted) {
@@ -46,6 +46,15 @@ export async function POST(
     );
   }
 
+  const fromSessionPlayer = await prisma.sessionPlayer.findUnique({
+    where: { sessionId_playerId: { sessionId: accepted.sessionId, playerId: body.fromPlayerId } },
+    select: { id: true },
+  });
+  // The invitee's own row is already matched by the Player Link, so it can't be mapped either.
+  if (!fromSessionPlayer || fromSessionPlayer.id === accepted.sessionPlayerId) {
+    return NextResponse.json({ error: "Player is not in this session" }, { status: 400 });
+  }
+
   let toPlayerId = body.toPlayerId;
 
   if (!toPlayerId && body.newPlayerName) {
@@ -62,11 +71,11 @@ export async function POST(
     return NextResponse.json({ error: "Could not resolve player" }, { status: 400 });
   }
 
-  const toPlayer = await prisma.player.findUnique({
-    where: { id: toPlayerId },
+  const toPlayer = await prisma.player.findFirst({
+    where: { id: toPlayerId, userId },
     select: { id: true, name: true },
   });
-  if (!toPlayer || toPlayer === null) {
+  if (!toPlayer) {
     return NextResponse.json({ error: "Target player not found" }, { status: 404 });
   }
 
