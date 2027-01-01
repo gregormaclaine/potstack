@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { resolveSessionEntries } from "@/lib/matching";
 
 export interface ResolvedPlayer {
   fromPlayerId: number;
@@ -15,6 +16,8 @@ export interface UnresolvedPlayer {
 }
 
 export interface ResolutionResult {
+  /** The invitee's Player for the recorder, or null once the Player Link has been deleted. */
+  recorderPlayerId: number | null;
   resolved: ResolvedPlayer[];
   unresolved: UnresolvedPlayer[];
 }
@@ -28,6 +31,9 @@ export interface ResolutionResult {
  *     also has an accepted link with that user, auto-resolve to the invitee's player.
  *  2. PlayerEquivalence keyed by (fromPlayerId, linkId) — remembered manual mappings.
  *
+ * Equivalences that would put one Player in the Session twice are left unresolved, as
+ * `resolveSessionEntries` decides.
+ *
  * `linkId` is null for a Shared Session whose Player Link has been deleted. Its Player
  * Equivalences were deleted with the link, so only the PlayerLink graph applies.
  */
@@ -37,14 +43,27 @@ export async function resolveSessionPlayers(
   sessionId: number,
   inviteeUserId: number,
 ): Promise<ResolutionResult> {
-  const sessionPlayers = await prisma.sessionPlayer.findMany({
-    where: { sessionId },
-    include: { player: { select: { id: true, name: true } } },
-  });
+  const [sessionPlayers, link] = await Promise.all([
+    prisma.sessionPlayer.findMany({
+      where: { sessionId },
+      include: { player: { select: { id: true, name: true } } },
+      orderBy: { id: "asc" },
+    }),
+    linkId === null
+      ? null
+      : prisma.playerLink.findUnique({
+          where: { id: linkId },
+          select: { ownerUserId: true, ownerPlayerId: true, linkedPlayerId: true },
+        }),
+  ]);
+
+  const recorderPlayerId = link
+    ? (inviteeUserId === link.ownerUserId ? link.ownerPlayerId : link.linkedPlayerId)
+    : null;
 
   const otherPlayers = sessionPlayers.filter(sp => sp.id !== sessionPlayerId);
 
-  if (otherPlayers.length === 0) return { resolved: [], unresolved: [] };
+  if (otherPlayers.length === 0) return { recorderPlayerId, resolved: [], unresolved: [] };
 
   const otherPlayerIds = otherPlayers.map((sp) => sp.playerId);
 
@@ -126,27 +145,31 @@ export async function resolveSessionPlayers(
     }
   }
 
+  const entries = resolveSessionEntries({
+    fromPlayerIds: otherPlayerIds,
+    recorderPlayerId,
+    accountFor: (fromPlayerId) => linkGraphResolved.get(fromPlayerId),
+    matchFor: (fromPlayerId) => equivalenceMap.get(fromPlayerId),
+  });
+
   const resolved: ResolvedPlayer[] = [];
   const unresolved: UnresolvedPlayer[] = [];
 
   for (const sp of otherPlayers) {
-    const fromPlayerId = sp.playerId as number;
-    const fromPlayerName = sp.player.name as string;
-
-    const lgMatch = linkGraphResolved.get(fromPlayerId);
-    if (lgMatch) {
-      resolved.push({ fromPlayerId, fromPlayerName, toPlayerId: lgMatch.id, toPlayerName: lgMatch.name, resolvedVia: "playerLink", linkedUsername: lgMatch.username });
+    const from = { fromPlayerId: sp.playerId, fromPlayerName: sp.player.name };
+    const entry = entries.get(sp.playerId);
+    if (!entry) {
+      unresolved.push(from);
       continue;
     }
-
-    const eqMatch = equivalenceMap.get(fromPlayerId);
-    if (eqMatch) {
-      resolved.push({ fromPlayerId, fromPlayerName, toPlayerId: eqMatch.id, toPlayerName: eqMatch.name, resolvedVia: "equivalence", linkedUsername: null });
-      continue;
-    }
-
-    unresolved.push({ fromPlayerId, fromPlayerName });
+    resolved.push({
+      ...from,
+      toPlayerId: entry.player.id,
+      toPlayerName: entry.player.name,
+      resolvedVia: entry.via,
+      linkedUsername: entry.via === "playerLink" ? entry.player.username : null,
+    });
   }
 
-  return { resolved, unresolved };
+  return { recorderPlayerId, resolved, unresolved };
 }
