@@ -10,6 +10,7 @@ export default function PlayerCombobox({
   value,
   onChange,
   onConfirm,
+  onType,
   placeholder,
   ariaLabel,
   autoFocus,
@@ -18,6 +19,8 @@ export default function PlayerCombobox({
   value: ComboboxPlayer | null;
   onChange: (p: ComboboxPlayer | null) => void;
   onConfirm?: () => void;
+  /** Given the text as the user types it, which is not a choice until they pick from the list. */
+  onType?: (text: string) => void;
   placeholder?: string;
   ariaLabel?: string;
   autoFocus?: boolean;
@@ -61,7 +64,7 @@ export default function PlayerCombobox({
       <input
         type="text"
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiveIndex(-1); onChange(null); }}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiveIndex(-1); onChange(null); onType?.(e.target.value); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={handleKeyDown}

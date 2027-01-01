@@ -13,7 +13,7 @@ import {
 } from "@/lib/pendingBackfillShare";
 
 export type RecordBackfillShareAnswerResult =
-  | { ok: true; acceptedCount: number; declinedCount: number; totalCount: number }
+  | { ok: true; linkId: number; acceptedCount: number; declinedCount: number; totalCount: number }
   | BackfillShareAccessFailure
   | { ok: false; reason: "conflict" };
 
@@ -103,7 +103,7 @@ export async function recordBackfillShareAnswer({
   // Every Session in it was deleted or lost the Player before the answer: it is closed, but
   // nothing was accepted or declined, so there is nothing to tell the sender. The recipient's
   // Notification stays, and reads as a Backfill Share that no longer exists.
-  if (totalCount === 0) return { ok: true, acceptedCount: 0, declinedCount: 0, totalCount: 0 };
+  if (totalCount === 0) return { ok: true, linkId: backfillShare.linkId, acceptedCount: 0, declinedCount: 0, totalCount: 0 };
 
   // Awaited, so the stats already hold the new Shared Sessions when the recipient next looks.
   if (acceptedCount > 0) await computeAndSaveBreakdownStats(userId);
@@ -135,5 +135,11 @@ export async function recordBackfillShareAnswer({
     }),
   ]);
 
-  return { ok: true, acceptedCount, declinedCount: totalCount - acceptedCount, totalCount };
+  return {
+    ok: true,
+    linkId: backfillShare.linkId,
+    acceptedCount,
+    declinedCount: totalCount - acceptedCount,
+    totalCount,
+  };
 }

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import PageWrapper from '@/components/layout/PageWrapper';
+import UnmatchedPlayersPrompt from '@/components/matches/UnmatchedPlayersPrompt';
 import SessionsView from '@/components/sessions/SessionsView';
 import { listSessions, parseSessionCriteria, type SessionQueryParams } from '@/lib/session-filtering';
 import { fetchAllForUser } from '@/lib/unified-session';
@@ -10,7 +11,12 @@ import type { PokerEvent } from '@/types';
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
-  searchParams: Promise<SessionQueryParams>;
+  searchParams: Promise<
+    SessionQueryParams & {
+      /** The Player Link of a Backfill Share just accepted, whose Players may need Matching. */
+      matchLink?: string | string[];
+    }
+  >;
 }
 
 export default async function SessionsPage({ searchParams }: PageProps) {
@@ -43,8 +49,12 @@ export default async function SessionsPage({ searchParams }: PageProps) {
   const criteria = parseSessionCriteria(params, { events, players, playerGroups });
   const result = listSessions(allSessions, criteria, events);
 
+  const { matchLink } = params;
+  const matchLinkId = typeof matchLink === 'string' && /^\d{1,9}$/.test(matchLink) ? Number(matchLink) : null;
+
   return (
     <PageWrapper>
+      <UnmatchedPlayersPrompt linkId={matchLinkId} userId={userId} />
       {pendingInviteCount > 0 && (
         <Link
           href='/notifications'

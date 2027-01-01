@@ -254,7 +254,7 @@ export function isInEvent(session: UnifiedSession, event: PokerEvent): boolean {
   return day >= dayOf(event.startDate) && day <= dayOf(event.endDate);
 }
 
-/** A recorder's Player with no mapping to one of the user's has a null `playerId`, so never counts. */
+/** A recorder's Player who is unmatched has a null `playerId`, so never counts. */
 function matchesPlayers(session: UnifiedSession, playerIds: number[]): boolean {
   return playerIds.every(id => session.players.some(player => player.playerId === id));
 }

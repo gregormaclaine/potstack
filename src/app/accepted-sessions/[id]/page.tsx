@@ -10,6 +10,7 @@ import { fetchAcceptedSessionDetail } from "@/lib/session-detail";
 import { fetchAdjacentSessions } from "@/lib/adjacent-sessions";
 import SessionNav from "@/components/sessions/SessionNav";
 import AcceptedSessionPlayerList from "@/components/accepted-sessions/AcceptedSessionPlayerList";
+import UnmatchedPlayersPrompt from "@/components/matches/UnmatchedPlayersPrompt";
 import AcceptedSessionActions from "./AcceptedSessionActions";
 
 interface PageProps {
@@ -111,6 +112,8 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
           </div>
         </div>
       </div>
+
+      <UnmatchedPlayersPrompt linkId={detail.linkId} userId={userId} />
 
       <AcceptedSessionPlayerList
         acceptedSessionId={detail.id}

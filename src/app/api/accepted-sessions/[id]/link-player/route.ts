@@ -21,7 +21,7 @@ function requestedTarget({ toPlayerId, newPlayerName }: LinkPlayerBody): MatchCh
 }
 
 const LINK_GONE_ERROR =
-  "You are no longer linked with the user who shared this session, so its players can't be mapped.";
+  "You are no longer linked with the user who shared this session, so its players can't be matched.";
 
 /**
  * Matches one Player from a Shared Session, or changes or removes the Match. It is saved on the
@@ -74,7 +74,7 @@ export async function POST(
     where: { sessionId_playerId: { sessionId: accepted.sessionId, playerId: body.fromPlayerId } },
     select: { id: true },
   });
-  // The invitee's own row is already matched by the Player Link, so it can't be mapped either.
+  // The invitee's own row is already settled by the Player Link, so it can't be Matched either.
   if (!fromSessionPlayer || fromSessionPlayer.id === accepted.sessionPlayerId) {
     return NextResponse.json({ error: "Player is not in this session" }, { status: 400 });
   }

@@ -17,8 +17,12 @@ interface MatchPlayerRowProps {
   /** The unsaved choice for this Player, or undefined if there is none. */
   target: DraftTarget | undefined;
   refusal: MatchRefusal | undefined;
+  /** A name left typed but not picked when the user tried to save. */
+  unpickedName: string | undefined;
   /** Given undefined to go back to what is saved. */
   onChoose: (target: DraftTarget | undefined) => void;
+  /** Given what is typed and not picked yet, or an empty string once it is dropped. */
+  onType: (text: string) => void;
 }
 
 function suggestionReason(reason: MatchSuggestion["reason"], otherUsername: string): string {
@@ -50,7 +54,9 @@ export default function MatchPlayerRow({
   otherUsername,
   target,
   refusal,
+  unpickedName,
   onChoose,
+  onType,
 }: MatchPlayerRowProps) {
   const [changing, setChanging] = useState(false);
   const savedPlayer = row.status === "unmatched" ? null : row.player;
@@ -59,6 +65,11 @@ export default function MatchPlayerRow({
     // The combobox gives null while the user is still typing, which is not a choice yet.
     if (!player) return;
     onChoose(player.id === savedPlayer?.id ? undefined : player);
+    setChanging(false);
+  }
+
+  function cancelChange() {
+    onType("");
     setChanging(false);
   }
 
@@ -71,12 +82,13 @@ export default function MatchPlayerRow({
               players={ownPlayers}
               value={null}
               onChange={pick}
+              onType={onType}
               placeholder="Choose or add your player…"
               ariaLabel={`Your player for ${row.playerName}`}
               autoFocus={changing}
             />
           </div>
-          {changing && <Button size="sm" variant="ghost" onClick={() => setChanging(false)}>Cancel</Button>}
+          {changing && <Button size="sm" variant="ghost" onClick={cancelChange}>Cancel</Button>}
         </div>
       );
     }
@@ -149,6 +161,11 @@ export default function MatchPlayerRow({
         </div>
       </div>
       {refusal && <p role="alert" className="mt-2 text-sm text-red-400">{matchRefusalMessage(refusal)}</p>}
+      {unpickedName !== undefined && (
+        <p role="alert" className="mt-2 text-sm text-red-400">
+          &ldquo;{unpickedName}&rdquo; isn&apos;t chosen yet. Pick a player or create one from the list, or clear the name.
+        </p>
+      )}
       {clashes.map((clash) => (
         <p key={clash.with === "recorder" ? "recorder" : clash.with.id} className="mt-2 text-xs text-amber-400">
           {clashMessage(clash, row, otherUsername)}

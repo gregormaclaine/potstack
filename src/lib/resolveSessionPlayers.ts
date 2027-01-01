@@ -27,12 +27,12 @@ export interface ResolutionResult {
 
 /**
  * Resolves all session players (excluding the invitee's own session player) into
- * resolved (auto-matched) and unresolved (needs manual mapping) lists.
+ * resolved and unresolved (left for the user to Match) lists.
  *
  * Resolution order:
  *  1. PlayerLink graph — if a session player is linked to a real user and the invitee
  *     also has an accepted link with that user, auto-resolve to the invitee's player.
- *  2. PlayerEquivalence keyed by (fromPlayerId, linkId) — remembered manual mappings.
+ *  2. PlayerEquivalence keyed by (fromPlayerId, linkId) — the user's own Matches.
  *
  * Equivalences that would put one Player in the Session twice are left unresolved, as
  * `resolveSessionEntries` decides.

@@ -74,6 +74,10 @@ export default function MatchPlayers({ linkId }: { linkId: number }) {
   const router = useRouter();
   const [view, setView] = useState<View>({ status: "loading" });
   const [draft, setDraft] = useState<Draft>(new Map());
+  /** Names typed on a row but not picked, which a Save would lose. */
+  const [typed, setTyped] = useState<Map<number, string>>(new Map());
+  /** Set once a Save is held back for them, until something changes. */
+  const [showUnpicked, setShowUnpicked] = useState(false);
   const [refusals, setRefusals] = useState<MatchRefusal[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -101,6 +105,17 @@ export default function MatchPlayers({ linkId }: { linkId: number }) {
       return next;
     });
     setRefusals((prev) => withoutRefusalsAbout(prev, playerId));
+    type(playerId, "");
+  }
+
+  function type(playerId: number, text: string) {
+    setTyped((prev) => {
+      const next = new Map(prev);
+      if (text.trim() === "") next.delete(playerId);
+      else next.set(playerId, text.trim());
+      return next;
+    });
+    setShowUnpicked(false);
     setError("");
     setSaved(false);
   }
@@ -108,10 +123,16 @@ export default function MatchPlayers({ linkId }: { linkId: number }) {
   function discard() {
     setDraft(new Map());
     setRefusals([]);
+    setShowUnpicked(false);
     setError("");
   }
 
   async function save() {
+    if (typed.size > 0) {
+      setShowUnpicked(true);
+      setError("Nothing was saved. Some names are typed but not chosen; they are marked in red.");
+      return;
+    }
     setSaving(true);
     setError("");
     setRefusals([]);
@@ -213,14 +234,16 @@ export default function MatchPlayers({ linkId }: { linkId: number }) {
               <ul className="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
                 {sectionRows.map((row) => (
                   <MatchPlayerRow
-                    // A fresh row after each Save, so a name typed but never chosen doesn't look saved.
+                    // A fresh row after each Save, so none is left open for a change.
                     key={`${saveCount}-${row.playerId}`}
                     row={row}
                     ownPlayers={state.ownPlayers}
                     otherUsername={otherUsername}
                     target={draft.get(row.playerId)}
                     refusal={refusalFor.get(row.playerId)}
+                    unpickedName={showUnpicked ? typed.get(row.playerId) : undefined}
                     onChoose={(target) => choose(row.playerId, target)}
+                    onType={(text) => type(row.playerId, text)}
                   />
                 ))}
               </ul>
