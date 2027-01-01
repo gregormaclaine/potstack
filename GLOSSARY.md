@@ -59,8 +59,12 @@ To **Share**, in one go, every existing **Owned Session** in which a linked **Pl
 _Avoid_: Bulk share, share all, sync
 
 **Player Equivalence**:
-A record that one user's **Player** and another user's **Player** are the same **Person**, made when a user maps the **Players** of a **Shared Session** onto their own.
-_Avoid_: Mapping, alias, match
+A record that one user's **Player** and another user's **Player** are the same **Person**, made when a user **Matches** them. It changes only what that user sees: the other user still Matches for themselves.
+_Avoid_: Mapping, alias
+
+**Match**:
+To say which of the user's own **Players** is the same **Person** as a **Player** in **Shared Sessions** from one **Player Link**, creating a **Player Equivalence**. Several Players of the other user can be Matched to one of the user's own, but not two who **Attended** the same **Session**.
+_Avoid_: Map, link (that is a **Player Link**)
 
 ### People across users
 
