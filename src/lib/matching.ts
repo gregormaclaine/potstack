@@ -110,6 +110,60 @@ export interface MatchState {
   equivalences: { fromPlayerId: number; toPlayerId: number }[];
 }
 
+/** An accepted Player Link of either user, as plain data. */
+export interface AcceptedLink {
+  ownerUserId: number;
+  ownerPlayerId: number;
+  ownerUsername: string;
+  linkedUserId: number;
+  linkedPlayerId: number | null;
+  linkedUsername: string;
+}
+
+/** Each user this one is linked with, and this one's Player standing for them. */
+function accountsOf(userId: number, links: AcceptedLink[]): { userId: number; username: string; playerId: number }[] {
+  return links.flatMap(link => {
+    if (link.ownerUserId === userId) {
+      return [{ userId: link.linkedUserId, username: link.linkedUsername, playerId: link.ownerPlayerId }];
+    }
+    if (link.linkedUserId === userId && link.linkedPlayerId !== null) {
+      return [{ userId: link.ownerUserId, username: link.ownerUsername, playerId: link.linkedPlayerId }];
+    }
+    return [];
+  });
+}
+
+/**
+ * Puts together a `MatchState` from stored rows. The user may be sent the result, so it holds
+ * nothing about a Player the other user never shared with them.
+ */
+export function buildMatchState(
+  rows: Pick<MatchState, 'ownPlayers' | 'myPlayerForOtherId' | 'otherPlayerForMeId' | 'sharedSessions' | 'equivalences'> & {
+    userId: number;
+    otherUserId: number;
+    /** The accepted Player Links of both users. */
+    acceptedLinks: AcceptedLink[];
+  },
+): MatchState {
+  const { ownPlayers, myPlayerForOtherId, otherPlayerForMeId, sharedSessions } = rows;
+  const ownIds = new Set(ownPlayers.map(player => player.id));
+  const sharedIds = new Set(sharedSessions.flatMap(session => session.entries.map(entry => entry.playerId)));
+
+  const myAccounts = new Map(accountsOf(rows.userId, rows.acceptedLinks).map(account => [account.userId, account]));
+  const accounts = accountsOf(rows.otherUserId, rows.acceptedLinks).flatMap(theirs => {
+    const mine = myAccounts.get(theirs.userId);
+    if (!mine || !sharedIds.has(theirs.playerId)) return [];
+    return [{ fromPlayerId: theirs.playerId, toPlayerId: mine.playerId, username: theirs.username }];
+  });
+
+  const equivalences = rows.equivalences.filter(
+    ({ fromPlayerId, toPlayerId }) =>
+      (sharedIds.has(fromPlayerId) && ownIds.has(toPlayerId)) || (ownIds.has(fromPlayerId) && sharedIds.has(toPlayerId)),
+  );
+
+  return { ownPlayers, myPlayerForOtherId, otherPlayerForMeId, sharedSessions, accounts, equivalences };
+}
+
 /** A Player who would be in the same Shared Sessions twice. */
 export interface MatchClash {
   /** The other user's Player it clashes with, or the recorder of the Sessions. */

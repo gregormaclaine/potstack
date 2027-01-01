@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildMatchState,
   countPlayersToMatch,
   listPlayersToMatch,
   matchParties,
@@ -600,5 +601,71 @@ describe('suggestions', () => {
         { fromPlayerId: CAZ, target: null },
       ]),
     ).toEqual({ 110: ['Cara', 'same_name'] });
+  });
+});
+
+describe('buildMatchState', () => {
+  const USER = 1;
+  const BEN_USER = 2;
+  const CARA_USER = 3;
+
+  function makeLink(owner: [userId: number, playerId: number], linked: [userId: number, playerId: number | null]) {
+    const names: Record<number, string> = { [USER]: 'me', [BEN_USER]: 'ben', [CARA_USER]: 'cara' };
+    return {
+      ownerUserId: owner[0],
+      ownerPlayerId: owner[1],
+      ownerUsername: names[owner[0]],
+      linkedUserId: linked[0],
+      linkedPlayerId: linked[1],
+      linkedUsername: names[linked[0]],
+    };
+  }
+
+  const WITH_BEN = makeLink([USER, BEN.id], [BEN_USER, ME]);
+
+  function build(rows: Partial<Parameters<typeof buildMatchState>[0]>) {
+    return buildMatchState({
+      userId: USER,
+      otherUserId: BEN_USER,
+      myPlayerForOtherId: BEN.id,
+      otherPlayerForMeId: ME,
+      ownPlayers: [BEN, TOM, CARA],
+      sharedSessions: [makeSession(1, [TOM_S, CAZ])],
+      acceptedLinks: [WITH_BEN],
+      equivalences: [],
+      ...rows,
+    });
+  }
+
+  it('finds a Player who is one of the user\'s through an account, whoever requested each link', () => {
+    const account = [{ fromPlayerId: CAZ, toPlayerId: CARA.id, username: 'cara' }];
+
+    expect(
+      build({ acceptedLinks: [WITH_BEN, makeLink([USER, CARA.id], [CARA_USER, 301]), makeLink([BEN_USER, CAZ], [CARA_USER, 302])] }).accounts,
+    ).toEqual(account);
+    expect(
+      build({ acceptedLinks: [WITH_BEN, makeLink([CARA_USER, 301], [USER, CARA.id]), makeLink([CARA_USER, 302], [BEN_USER, CAZ])] }).accounts,
+    ).toEqual(account);
+  });
+
+  it('has no account for someone only one of the two users is linked with', () => {
+    expect(build({ acceptedLinks: [WITH_BEN, makeLink([BEN_USER, CAZ], [CARA_USER, 302])] }).accounts).toEqual([]);
+    expect(build({ acceptedLinks: [WITH_BEN, makeLink([USER, CARA.id], [CARA_USER, 301])] }).accounts).toEqual([]);
+  });
+
+  it('keeps the Equivalences of both users that are about Players in the Shared Sessions', () => {
+    const equivalences = [match(TOM_S, TOM), { fromPlayerId: CARA.id, toPlayerId: CAZ }];
+
+    expect(build({ equivalences }).equivalences).toEqual(equivalences);
+  });
+
+  it('holds nothing about Players the other user never shared', () => {
+    const state = build({
+      acceptedLinks: [WITH_BEN, makeLink([USER, CARA.id], [CARA_USER, 301]), makeLink([BEN_USER, TOMMY], [CARA_USER, 302])],
+      equivalences: [match(TOMMY, TOM), { fromPlayerId: CARA.id, toPlayerId: TOMMY }],
+    });
+
+    expect(state.accounts).toEqual([]);
+    expect(state.equivalences).toEqual([]);
   });
 });
