@@ -92,13 +92,14 @@ export async function fetchAcceptedSessionDetail(
 
   if (!accepted || accepted.userId !== userId) return null;
 
-  const { resolved } = await resolveSessionPlayers(
+  const { resolved, unresolved } = await resolveSessionPlayers(
     accepted.linkId,
     accepted.sessionPlayerId,
     accepted.sessionId,
     userId,
   );
   const resolvedMap = new Map(resolved.map((r) => [r.fromPlayerId, r]));
+  const clashes = new Map(unresolved.map((u) => [u.fromPlayerId, u.clash]));
 
   const players: AcceptedSessionPlayer[] = accepted.session.players
     .filter((sp) => sp.id !== accepted.sessionPlayerId)
@@ -115,6 +116,7 @@ export async function fetchAcceptedSessionDetail(
         isMe: false,
         resolvedVia: match?.resolvedVia ?? null,
         linkedUsername: match?.linkedUsername ?? null,
+        clash: clashes.get(sp.playerId) ?? null,
       };
     });
 

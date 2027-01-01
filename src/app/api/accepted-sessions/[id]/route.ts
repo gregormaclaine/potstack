@@ -39,8 +39,9 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { resolved } = await resolveSessionPlayers(accepted.linkId, accepted.sessionPlayerId, accepted.sessionId, userId);
+  const { resolved, unresolved } = await resolveSessionPlayers(accepted.linkId, accepted.sessionPlayerId, accepted.sessionId, userId);
   const resolvedMap = new Map(resolved.map((r) => [r.fromPlayerId, r]));
+  const clashes = new Map(unresolved.map((u) => [u.fromPlayerId, u.clash]));
 
   const players: AcceptedSessionPlayer[] = accepted.session.players.map((sp) => {
     const isMe = sp.id === accepted.sessionPlayerId;
@@ -56,6 +57,7 @@ export async function GET(
       isMe,
       resolvedVia: match?.resolvedVia ?? null,
       linkedUsername: match?.linkedUsername ?? null,
+      clash: clashes.get(sp.playerId) ?? null,
     };
   });
 

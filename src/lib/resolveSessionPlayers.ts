@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { resolveSessionEntries } from "@/lib/matching";
+import { resolveSessionEntries, sessionMatchClashes } from "@/lib/matching";
+import type { AcceptedSessionClash } from "@/types";
 
 export interface ResolvedPlayer {
   fromPlayerId: number;
@@ -13,6 +14,8 @@ export interface ResolvedPlayer {
 export interface UnresolvedPlayer {
   fromPlayerId: number;
   fromPlayerName: string;
+  /** The saved Match that doesn't hold in this Session, if that is why it is unresolved. */
+  clash: AcceptedSessionClash | null;
 }
 
 export interface ResolutionResult {
@@ -145,12 +148,15 @@ export async function resolveSessionPlayers(
     }
   }
 
-  const entries = resolveSessionEntries({
+  const session = {
     fromPlayerIds: otherPlayerIds,
     recorderPlayerId,
-    accountFor: (fromPlayerId) => linkGraphResolved.get(fromPlayerId),
-    matchFor: (fromPlayerId) => equivalenceMap.get(fromPlayerId),
-  });
+    accountFor: (fromPlayerId: number) => linkGraphResolved.get(fromPlayerId),
+    matchFor: (fromPlayerId: number) => equivalenceMap.get(fromPlayerId),
+  };
+  const entries = resolveSessionEntries(session);
+  const clashes = sessionMatchClashes(session);
+  const fromNames = new Map(otherPlayers.map((sp) => [sp.playerId, sp.player.name]));
 
   const resolved: ResolvedPlayer[] = [];
   const unresolved: UnresolvedPlayer[] = [];
@@ -159,7 +165,18 @@ export async function resolveSessionPlayers(
     const from = { fromPlayerId: sp.playerId, fromPlayerName: sp.player.name };
     const entry = entries.get(sp.playerId);
     if (!entry) {
-      unresolved.push(from);
+      const clash = clashes.get(sp.playerId);
+      unresolved.push({
+        ...from,
+        clash: clash
+          ? {
+              toPlayerId: clash.player.id,
+              toPlayerName: clash.player.name,
+              alreadyPresent: clash.alreadyPresent,
+              alsoMatchedNames: clash.alsoMatched.flatMap((id) => fromNames.get(id) ?? []),
+            }
+          : null,
+      });
       continue;
     }
     resolved.push({
