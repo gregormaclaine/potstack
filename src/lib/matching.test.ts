@@ -6,6 +6,7 @@ import {
   matchParties,
   planMatches,
   resolveSessionEntries,
+  sessionMatchClashes,
   type MatchChange,
   type MatchState,
 } from '@/lib/matching';
@@ -106,6 +107,43 @@ describe('resolveSessionEntries', () => {
     expect(resolve([TOM_S], { accounts: { [TOM_S]: TOM }, recorderPlayerId: null })).toEqual({
       [TOM_S]: { via: 'playerLink', player: TOM },
     });
+  });
+});
+
+describe('sessionMatchClashes', () => {
+  /** The clashes in one Shared Session from Ben, holding the given Players of Ben's. */
+  function clashes(
+    fromPlayerIds: number[],
+    { accounts = {}, matches = {} }: { accounts?: Record<number, typeof TOM>; matches?: Record<number, typeof TOM> },
+  ) {
+    return Object.fromEntries(
+      sessionMatchClashes({
+        fromPlayerIds,
+        recorderPlayerId: BEN.id,
+        accountFor: id => accounts[id],
+        matchFor: id => matches[id],
+      }),
+    );
+  }
+
+  it('says who each of two clashing Matches is to, and which other entry it clashes with', () => {
+    expect(clashes([TOM_S, TOMMY, CAZ], { matches: { [TOM_S]: TOM, [TOMMY]: TOM, [CAZ]: CARA } })).toEqual({
+      [TOM_S]: { player: TOM, alreadyPresent: false, alsoMatched: [TOMMY] },
+      [TOMMY]: { player: TOM, alreadyPresent: false, alsoMatched: [TOM_S] },
+    });
+  });
+
+  it('says when the Player is already there through an account or as the recorder', () => {
+    expect(
+      clashes([TOM_S, TOMMY, CAZ], { accounts: { [TOMMY]: TOM }, matches: { [TOM_S]: TOM, [CAZ]: BEN } }),
+    ).toEqual({
+      [TOM_S]: { player: TOM, alreadyPresent: true, alsoMatched: [] },
+      [CAZ]: { player: BEN, alreadyPresent: true, alsoMatched: [] },
+    });
+  });
+
+  it('leaves out a Match an account has superseded, and an entry with no Match', () => {
+    expect(clashes([TOM_S, TOMMY, CAZ], { accounts: { [TOM_S]: CARA }, matches: { [TOM_S]: TOM, [TOMMY]: TOM } })).toEqual({});
   });
 });
 

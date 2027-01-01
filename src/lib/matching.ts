@@ -9,15 +9,8 @@
 /** How an entry of a Shared Session came to be one of the user's own Players. */
 export type ResolvedEntry<A, M> = { via: 'playerLink'; player: A } | { via: 'equivalence'; player: M };
 
-/**
- * Which of the user's own Players each entry of one Shared Session is, keyed by the other
- * user's Player. An entry that is none of them shows as unmatched and is left out.
- *
- * An account wins over a Match. No two entries become the same Player through Matches: when
- * several would, none of them does, and one that is already in the Session through an
- * account or as its recorder keeps its place.
- */
-export function resolveSessionEntries<A extends { id: number }, M extends { id: number }>(session: {
+/** One Shared Session, as the rules for its entries need it. */
+interface SessionToResolve<A, M> {
   /** The other user's Players in the Session, without the user's own entry. */
   fromPlayerIds: number[];
   /** The user's Player for the recorder, or null once the Player Link has been deleted. */
@@ -26,7 +19,19 @@ export function resolveSessionEntries<A extends { id: number }, M extends { id: 
   accountFor: (fromPlayerId: number) => A | undefined;
   /** The user's Player this one is Matched to, if any. */
   matchFor: (fromPlayerId: number) => M | undefined;
-}): Map<number, ResolvedEntry<A, M>> {
+}
+
+/**
+ * Which of the user's own Players each entry of one Shared Session is, keyed by the other
+ * user's Player. An entry that is none of them shows as unmatched and is left out.
+ *
+ * An account wins over a Match. No two entries become the same Player through Matches: when
+ * several would, none of them does, and one that is already in the Session through an
+ * account or as its recorder keeps its place.
+ */
+export function resolveSessionEntries<A extends { id: number }, M extends { id: number }>(
+  session: SessionToResolve<A, M>,
+): Map<number, ResolvedEntry<A, M>> {
   const resolved = new Map<number, ResolvedEntry<A, M>>();
   const taken = new Set<number>();
   if (session.recorderPlayerId !== null) taken.add(session.recorderPlayerId);
@@ -48,6 +53,42 @@ export function resolveSessionEntries<A extends { id: number }, M extends { id: 
     resolved.set(entries[0].fromPlayerId, { via: 'equivalence', player: entries[0].player });
   }
   return resolved;
+}
+
+/** Why a saved Match shows as unmatched in one Shared Session. */
+export interface SessionMatchClash<M> {
+  /** Who the entry is Matched to. */
+  player: M;
+  /** Whether that Player is already in the Session, through an account or as its recorder. */
+  alreadyPresent: boolean;
+  /** The other user's Players in the Session who are Matched to the same Player. */
+  alsoMatched: number[];
+}
+
+/** The Matches `resolveSessionEntries` leaves unmatched in one Shared Session, keyed by the other user's Player. */
+export function sessionMatchClashes<A extends { id: number }, M extends { id: number }>(
+  session: SessionToResolve<A, M>,
+): Map<number, SessionMatchClash<M>> {
+  const resolved = resolveSessionEntries(session);
+  const clashing = session.fromPlayerIds.flatMap(fromPlayerId => {
+    const player = resolved.has(fromPlayerId) ? undefined : session.matchFor(fromPlayerId);
+    return player ? [{ fromPlayerId, player }] : [];
+  });
+  const present = new Set([...resolved.values()].map(entry => entry.player.id));
+  if (session.recorderPlayerId !== null) present.add(session.recorderPlayerId);
+
+  return new Map(
+    clashing.map(({ fromPlayerId, player }) => [
+      fromPlayerId,
+      {
+        player,
+        alreadyPresent: present.has(player.id),
+        alsoMatched: clashing
+          .filter(other => other.fromPlayerId !== fromPlayerId && other.player.id === player.id)
+          .map(other => other.fromPlayerId),
+      },
+    ]),
+  );
 }
 
 /** The parts of a Player Link that decide who can Match through it. */

@@ -114,10 +114,10 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
 
       <AcceptedSessionPlayerList
         acceptedSessionId={detail.id}
-        initialPlayers={detail.players}
+        players={detail.players}
         myPlayers={myPlayers}
         creator={creator}
-        canMapPlayers={detail.linkId !== null}
+        canMatch={detail.linkId !== null}
       />
 
       <div className="mt-4 flex justify-start">
