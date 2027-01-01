@@ -24,8 +24,6 @@ export async function POST(
           players: true,
         },
       },
-      sessionPlayer: { select: { playerId: true } },
-      link: { select: { ownerUserId: true, ownerPlayerId: true, linkedPlayerId: true } },
     },
   });
 
@@ -44,30 +42,23 @@ export async function POST(
   const myCashOut = mySessionPlayer?.cashOut ?? src.cashOut;
   const myProfit  = mySessionPlayer?.profit  ?? src.profit;
 
-  // Resolve all other players via equivalences and link graph
-  const { resolved } = await resolveSessionPlayers(accepted.linkId, accepted.sessionPlayerId, accepted.sessionId, userId);
-  const resolvedMap = new Map(resolved.map((r) => [r.fromPlayerId, r.toPlayerId]));
+  const { recorderPlayerId, resolved } = await resolveSessionPlayers(accepted.linkId, accepted.sessionPlayerId, accepted.sessionId, userId);
 
-  // Build SessionPlayer rows for the copy (resolved players only; unresolved are skipped)
-  const originalPlayerMap = new Map(
-    src.players.map((sp) => [sp.playerId, { buyIn: sp.buyIn, cashOut: sp.cashOut, profit: sp.profit }])
-  );
+  // The copy's entries by Player, since a Session holds each Player once. One Player can stand
+  // for two accounts here, so the recorder comes first, then the earliest entry.
+  const copiedPlayers = new Map<number, { playerId: number; buyIn: number | null; cashOut: number | null; profit: number | null }>();
 
-  const additionalPlayers: Array<{ playerId: number; buyIn: number | null; cashOut: number | null; profit: number | null }> = [];
-  for (const [fromPlayerId, toPlayerId] of resolvedMap) {
-    if (fromPlayerId === accepted.sessionPlayer.playerId) continue;
-    const orig = originalPlayerMap.get(fromPlayerId);
-    additionalPlayers.push({ playerId: toPlayerId, buyIn: orig?.buyIn ?? null, cashOut: orig?.cashOut ?? null, profit: orig?.profit ?? null });
+  // No Player stands for the recorder once the Player Link has been deleted.
+  if (recorderPlayerId !== null) {
+    copiedPlayers.set(recorderPlayerId, { playerId: recorderPlayerId, buyIn: src.buyIn, cashOut: src.cashOut, profit: src.profit });
   }
 
-  // Also add the session creator as a player using their mapped player in invitee's account
-  // (none once the Player Link the Shared Session came through has been deleted)
-  const link = accepted.link;
-  const creatorMappedPlayerId = link
-    ? (userId === link.ownerUserId ? link.linkedPlayerId : link.ownerPlayerId)
-    : null;
-  if (creatorMappedPlayerId) {
-    additionalPlayers.push({ playerId: creatorMappedPlayerId, buyIn: src.buyIn, cashOut: src.cashOut, profit: src.profit });
+  // Unresolved players are skipped.
+  const originalPlayerMap = new Map(src.players.map((sp) => [sp.playerId, sp]));
+  for (const { fromPlayerId, toPlayerId } of resolved) {
+    if (copiedPlayers.has(toPlayerId)) continue;
+    const orig = originalPlayerMap.get(fromPlayerId);
+    copiedPlayers.set(toPlayerId, { playerId: toPlayerId, buyIn: orig?.buyIn ?? null, cashOut: orig?.cashOut ?? null, profit: orig?.profit ?? null });
   }
 
   const newSession = await prisma.$transaction(async (tx) => {
@@ -80,7 +71,7 @@ export async function POST(
         cashOut: myCashOut,
         profit: myProfit,
         userId,
-        players: additionalPlayers.length > 0 ? { create: additionalPlayers } : undefined,
+        players: { create: [...copiedPlayers.values()] },
       },
     });
     await tx.acceptedSession.delete({ where: { id: Number(id) } });

@@ -1,3 +1,4 @@
+import { resolveSessionEntries } from '@/lib/matching';
 import { prisma } from '@/lib/prisma';
 import { playerInclude } from '@/lib/sessionUtils';
 import type { PlayerGroup, UnifiedSession, UnifiedSessionPlayer } from '@/types';
@@ -217,6 +218,13 @@ export function mapAcceptedSession(
     : null;
 
   const otherPlayers = otherSessionPlayers(raw, userId);
+  const resolved = resolveSessionEntries({
+    fromPlayerIds: otherPlayers.map(sp => sp.playerId),
+    recorderPlayerId: inviterPlayer?.id ?? null,
+    accountFor: fromPlayerId => linkGraphResolved.get(fromPlayerId),
+    // A Player Equivalence belongs to its Player Link and is deleted with it.
+    matchFor: fromPlayerId => (link ? equivalenceMap.get(`${fromPlayerId}_${link.id}`) : undefined),
+  });
 
   const inviterEntry: UnifiedSessionPlayer = {
     playerId: inviterPlayer?.id ?? null,
@@ -231,33 +239,17 @@ export function mapAcceptedSession(
   };
 
   const otherEntries: UnifiedSessionPlayer[] = otherPlayers.map(sp => {
-    const lgMatch = linkGraphResolved.get(sp.playerId);
-    if (lgMatch) {
+    const entry = resolved.get(sp.playerId);
+    if (entry) {
       return {
-        playerId: lgMatch.id,
-        playerName: lgMatch.name,
-        group: lgMatch.group,
+        playerId: entry.player.id,
+        playerName: entry.player.name,
+        group: entry.player.group,
         buyIn: sp.buyIn,
         cashOut: sp.cashOut,
         profit: sp.profit,
-        linkedUsername: lgMatch.username,
-        resolvedVia: 'playerLink',
-        isInviter: false,
-      };
-    }
-
-    // A Player Equivalence belongs to its Player Link and is deleted with it.
-    const eqMatch = link ? equivalenceMap.get(`${sp.playerId}_${link.id}`) : undefined;
-    if (eqMatch) {
-      return {
-        playerId: eqMatch.id,
-        playerName: eqMatch.name,
-        group: eqMatch.group,
-        buyIn: sp.buyIn,
-        cashOut: sp.cashOut,
-        profit: sp.profit,
-        linkedUsername: null,
-        resolvedVia: 'equivalence',
+        linkedUsername: entry.via === 'playerLink' ? entry.player.username : null,
+        resolvedVia: entry.via,
         isInviter: false,
       };
     }
