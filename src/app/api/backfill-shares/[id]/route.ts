@@ -89,7 +89,7 @@ export async function PATCH(
 
   if (!result.ok) return failureResponse(result.reason);
 
-  const { acceptedCount, declinedCount, totalCount } = result;
+  const { linkId, acceptedCount, declinedCount, totalCount } = result;
 
   captureEvent(session.user.name ?? `userId[${userId}]`, "backfill share answered", {
     backfill_share_id: backfillShareId,
@@ -97,5 +97,5 @@ export async function PATCH(
     declined_count: declinedCount,
   });
 
-  return NextResponse.json({ acceptedCount, declinedCount, totalCount });
+  return NextResponse.json({ linkId, acceptedCount, declinedCount, totalCount });
 }

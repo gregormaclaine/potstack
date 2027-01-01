@@ -156,7 +156,7 @@ export default function BackfillShareReceivedCard({
         router.refresh();
         return;
       }
-      const result: { acceptedCount: number; totalCount: number } = await res.json();
+      const result: { linkId: number; acceptedCount: number; totalCount: number } = await res.json();
 
       // Nothing was left in it to answer, so nothing was accepted or declined.
       if (result.totalCount === 0) {
@@ -164,7 +164,8 @@ export default function BackfillShareReceivedCard({
         return;
       }
       if (result.acceptedCount > 0) {
-        router.push("/sessions");
+        // This card is gone once answered, so the Sessions page is what says who is unmatched.
+        router.push(`/sessions?matchLink=${result.linkId}`);
         router.refresh();
         return;
       }

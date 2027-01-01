@@ -18,6 +18,7 @@ export async function findAnswerableBackfillShare(backfillShareId: number, userI
     where: { id: backfillShareId },
     select: {
       status: true,
+      linkId: true,
       senderId: true,
       recipientId: true,
       sender: { select: { username: true } },

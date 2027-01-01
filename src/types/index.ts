@@ -195,6 +195,16 @@ export interface AcceptedSessionRef {
   updatedAt: string;
 }
 
+/** A saved Match that shows as unmatched in one Shared Session, since its Player would be there twice. */
+export interface AcceptedSessionClash {
+  toPlayerId: number;
+  toPlayerName: string;
+  /** Whether that Player is already in the Session, through an account or as its recorder. */
+  alreadyPresent: boolean;
+  /** The recorder's names for the others in the Session Matched to the same Player. */
+  alsoMatchedNames: string[];
+}
+
 export interface AcceptedSessionPlayer {
   fromPlayerId: number;
   fromPlayerName: string;
@@ -206,6 +216,7 @@ export interface AcceptedSessionPlayer {
   isMe: boolean;
   resolvedVia: 'playerLink' | 'equivalence' | null;
   linkedUsername: string | null;
+  clash: AcceptedSessionClash | null;
 }
 
 // ── Notification system ───────────────────────────────────────────────────────

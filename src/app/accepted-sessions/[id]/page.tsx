@@ -6,10 +6,12 @@ import PageWrapper from "@/components/layout/PageWrapper";
 import CurrencyValue from "@/components/ui/CurrencyValue";
 import { formatDate } from "@/lib/formatters";
 import { clsx } from "clsx";
+import { sidesOfLink } from "@/lib/matching";
 import { fetchAcceptedSessionDetail } from "@/lib/session-detail";
 import { fetchAdjacentSessions } from "@/lib/adjacent-sessions";
 import SessionNav from "@/components/sessions/SessionNav";
 import AcceptedSessionPlayerList from "@/components/accepted-sessions/AcceptedSessionPlayerList";
+import UnmatchedPlayersPrompt from "@/components/matches/UnmatchedPlayersPrompt";
 import AcceptedSessionActions from "./AcceptedSessionActions";
 
 interface PageProps {
@@ -36,7 +38,7 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
   // With no Player Link left, the recorder is no Player of the user's and shows by username.
   const link = detail.link;
   const creatorPlayerName = link
-    ? ((userId === link.ownerUserId ? link.ownerPlayer : link.linkedPlayer)?.name ?? null)
+    ? (sidesOfLink(link, userId, link.ownerPlayer, link.linkedPlayer).mine?.name ?? null)
     : null;
 
   const creator = {
@@ -112,12 +114,18 @@ export default async function AcceptedSessionPage({ params }: PageProps) {
         </div>
       </div>
 
+      <UnmatchedPlayersPrompt
+        linkId={detail.linkId}
+        userId={userId}
+        clashCount={detail.players.filter((player) => player.clash !== null).length}
+      />
+
       <AcceptedSessionPlayerList
         acceptedSessionId={detail.id}
-        initialPlayers={detail.players}
+        players={detail.players}
         myPlayers={myPlayers}
         creator={creator}
-        canMapPlayers={detail.linkId !== null}
+        canMatch={detail.linkId !== null}
       />
 
       <div className="mt-4 flex justify-start">

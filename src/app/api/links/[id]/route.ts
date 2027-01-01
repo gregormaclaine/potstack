@@ -8,6 +8,8 @@ import {
 import { captureEvent } from "@/lib/posthog";
 import { backfillShareParties, backfillSharesOnLinkAccept } from "@/lib/backfillShare";
 import { createBackfillShare } from "@/lib/createBackfillShare";
+import { loadMatchState } from "@/lib/loadMatchState";
+import { countPlayersToMatch } from "@/lib/matching";
 import { findEligibleBackfillEntries } from "@/lib/backfillShareEligibility";
 
 export async function GET(
@@ -22,10 +24,7 @@ export async function GET(
 
   const { id } = await params;
 
-  const link = await prisma.playerLink.findUnique({
-    where: { id: Number(id) },
-    include: { _count: { select: { equivalences: true } } },
-  });
+  const link = await prisma.playerLink.findUnique({ where: { id: Number(id) } });
 
   if (!link) {
     return NextResponse.json({ error: "Link not found" }, { status: 404 });
@@ -40,9 +39,16 @@ export async function GET(
     ? (await findEligibleBackfillEntries(userId, parties.senderPlayerId)).length
     : 0;
 
+  // The user's own Matches only: the other user's are none of theirs to see or lose.
+  const matches = await loadMatchState(link.id, userId);
+  const { matched: matchedCount, unmatched: unmatchedCount } = matches.ok
+    ? countPlayersToMatch(matches.state)
+    : { matched: 0, unmatched: 0 };
+
   return NextResponse.json({
     link,
-    equivalenceCount: link._count.equivalences,
+    matchedCount,
+    unmatchedCount,
     backfillEligibleCount,
   });
 }

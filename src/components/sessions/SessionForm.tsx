@@ -520,6 +520,7 @@ export default function SessionForm({
       {/* Link player modal */}
       {linkingPlayer !== null && (
         <LinkPlayerModal
+          matchInNewTab
           player={{ id: linkingPlayer.playerId, name: linkingPlayer.playerName }}
           existingLink={
             linkingPlayer.linkId != null

@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { resolveSessionPlayers } from '@/lib/resolveSessionPlayers';
+import { resolveSessionPlayers, toAcceptedSessionPlayers } from '@/lib/resolveSessionPlayers';
 import type { AcceptedSessionPlayer } from '@/types';
 
 export type OwnedSessionDetail = {
@@ -92,31 +92,15 @@ export async function fetchAcceptedSessionDetail(
 
   if (!accepted || accepted.userId !== userId) return null;
 
-  const { resolved } = await resolveSessionPlayers(
+  const resolution = await resolveSessionPlayers(
     accepted.linkId,
     accepted.sessionPlayerId,
     accepted.sessionId,
     userId,
   );
-  const resolvedMap = new Map(resolved.map((r) => [r.fromPlayerId, r]));
-
-  const players: AcceptedSessionPlayer[] = accepted.session.players
-    .filter((sp) => sp.id !== accepted.sessionPlayerId)
-    .map((sp) => {
-      const match = resolvedMap.get(sp.playerId);
-      return {
-        fromPlayerId: sp.playerId,
-        fromPlayerName: sp.player.name,
-        toPlayerId: match?.toPlayerId ?? null,
-        toPlayerName: match?.toPlayerName ?? null,
-        buyIn: sp.buyIn,
-        cashOut: sp.cashOut,
-        profit: sp.profit,
-        isMe: false,
-        resolvedVia: match?.resolvedVia ?? null,
-        linkedUsername: match?.linkedUsername ?? null,
-      };
-    });
+  const players = toAcceptedSessionPlayers(accepted.session.players, accepted.sessionPlayerId, resolution).filter(
+    (player) => !player.isMe,
+  );
 
   return {
     id: accepted.id,

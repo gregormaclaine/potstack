@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { loadAccountPlayers } from "@/lib/loadAccountPlayers";
+import { resolveSessionEntries, sessionMatchClashes, sidesOfLink } from "@/lib/matching";
+import type { AcceptedSessionClash, AcceptedSessionPlayer } from "@/types";
 
 export interface ResolvedPlayer {
   fromPlayerId: number;
@@ -12,21 +15,28 @@ export interface ResolvedPlayer {
 export interface UnresolvedPlayer {
   fromPlayerId: number;
   fromPlayerName: string;
+  /** The saved Match that doesn't hold in this Session, if that is why it is unresolved. */
+  clash: AcceptedSessionClash | null;
 }
 
 export interface ResolutionResult {
+  /** The invitee's Player for the recorder, or null once the Player Link has been deleted. */
+  recorderPlayerId: number | null;
   resolved: ResolvedPlayer[];
   unresolved: UnresolvedPlayer[];
 }
 
 /**
  * Resolves all session players (excluding the invitee's own session player) into
- * resolved (auto-matched) and unresolved (needs manual mapping) lists.
+ * resolved and unresolved (left for the user to Match) lists.
  *
  * Resolution order:
  *  1. PlayerLink graph — if a session player is linked to a real user and the invitee
  *     also has an accepted link with that user, auto-resolve to the invitee's player.
- *  2. PlayerEquivalence keyed by (fromPlayerId, linkId) — remembered manual mappings.
+ *  2. PlayerEquivalence keyed by (fromPlayerId, linkId) — the user's own Matches.
+ *
+ * Equivalences that would put one Player in the Session twice are left unresolved, as
+ * `resolveSessionEntries` decides.
  *
  * `linkId` is null for a Shared Session whose Player Link has been deleted. Its Player
  * Equivalences were deleted with the link, so only the PlayerLink graph applies.
@@ -37,80 +47,32 @@ export async function resolveSessionPlayers(
   sessionId: number,
   inviteeUserId: number,
 ): Promise<ResolutionResult> {
-  const sessionPlayers = await prisma.sessionPlayer.findMany({
-    where: { sessionId },
-    include: { player: { select: { id: true, name: true } } },
-  });
+  const [sessionPlayers, link] = await Promise.all([
+    prisma.sessionPlayer.findMany({
+      where: { sessionId },
+      include: { player: { select: { id: true, name: true } } },
+      orderBy: { id: "asc" },
+    }),
+    linkId === null
+      ? null
+      : prisma.playerLink.findUnique({
+          where: { id: linkId },
+          select: { ownerUserId: true, ownerPlayerId: true, linkedPlayerId: true },
+        }),
+  ]);
+
+  const recorderPlayerId = link
+    ? sidesOfLink(link, inviteeUserId, link.ownerPlayerId, link.linkedPlayerId).mine
+    : null;
 
   const otherPlayers = sessionPlayers.filter(sp => sp.id !== sessionPlayerId);
 
-  if (otherPlayers.length === 0) return { resolved: [], unresolved: [] };
+  if (otherPlayers.length === 0) return { recorderPlayerId, resolved: [], unresolved: [] };
 
   const otherPlayerIds = otherPlayers.map((sp) => sp.playerId);
 
   // 1. Try the PlayerLink graph for all session players.
-  const linkGraphResolved = new Map<number, { id: number; name: string; username: string }>();
-
-  {
-    const [theirLinksAsOwner, theirLinksAsLinked] = await Promise.all([
-      prisma.playerLink.findMany({
-        where: { ownerPlayerId: { in: otherPlayerIds }, status: "ACCEPTED" },
-        select: { ownerPlayerId: true, linkedUserId: true },
-      }),
-      prisma.playerLink.findMany({
-        where: { linkedPlayerId: { in: otherPlayerIds }, status: "ACCEPTED" },
-        select: { linkedPlayerId: true, ownerUserId: true },
-      }),
-    ]);
-
-    const playerToRealUser = new Map<number, number>();
-    for (const tl of theirLinksAsOwner) {
-      playerToRealUser.set(tl.ownerPlayerId, tl.linkedUserId);
-    }
-    for (const tl of theirLinksAsLinked) {
-      if (tl.linkedPlayerId !== null) {
-        playerToRealUser.set(tl.linkedPlayerId, tl.ownerUserId);
-      }
-    }
-
-    if (playerToRealUser.size > 0) {
-      const theirUserIds = Array.from(new Set(playerToRealUser.values()));
-
-      const myLinks = await prisma.playerLink.findMany({
-        where: {
-          status: "ACCEPTED",
-          OR: [
-            { ownerUserId: inviteeUserId, linkedUserId: { in: theirUserIds } },
-            { linkedUserId: inviteeUserId, ownerUserId: { in: theirUserIds } },
-          ],
-        },
-        include: {
-          ownerPlayer: { select: { id: true, name: true } },
-          linkedPlayer: { select: { id: true, name: true } },
-          ownerUser: { select: { username: true } },
-          linkedUser: { select: { username: true } },
-        },
-      });
-
-      const myPlayerForUser = new Map<number, { id: number; name: string; username: string }>();
-      for (const ml of myLinks) {
-        if (ml.ownerUserId === inviteeUserId) {
-          myPlayerForUser.set(ml.linkedUserId, { ...ml.ownerPlayer, username: ml.linkedUser.username });
-        } else {
-          if (ml.linkedPlayer) {
-            myPlayerForUser.set(ml.ownerUserId, { ...ml.linkedPlayer, username: ml.ownerUser.username });
-          }
-        }
-      }
-
-      for (const [playerId, realUserId] of playerToRealUser) {
-        const myPlayer = myPlayerForUser.get(realUserId);
-        if (myPlayer) {
-          linkGraphResolved.set(playerId, myPlayer);
-        }
-      }
-    }
-  }
+  const linkGraphResolved = await loadAccountPlayers(otherPlayerIds, inviteeUserId);
 
   // 2. For players not resolved via link graph, check PlayerEquivalence.
   const linkGraphUnresolved = otherPlayerIds.filter((id) => !linkGraphResolved.has(id));
@@ -126,27 +88,82 @@ export async function resolveSessionPlayers(
     }
   }
 
+  const session = {
+    fromPlayerIds: otherPlayerIds,
+    recorderPlayerId,
+    accountFor: (fromPlayerId: number) => linkGraphResolved.get(fromPlayerId),
+    matchFor: (fromPlayerId: number) => equivalenceMap.get(fromPlayerId),
+  };
+  const entries = resolveSessionEntries(session);
+  const clashes = sessionMatchClashes(session);
+  const fromNames = new Map(otherPlayers.map((sp) => [sp.playerId, sp.player.name]));
+
   const resolved: ResolvedPlayer[] = [];
   const unresolved: UnresolvedPlayer[] = [];
 
   for (const sp of otherPlayers) {
-    const fromPlayerId = sp.playerId as number;
-    const fromPlayerName = sp.player.name as string;
-
-    const lgMatch = linkGraphResolved.get(fromPlayerId);
-    if (lgMatch) {
-      resolved.push({ fromPlayerId, fromPlayerName, toPlayerId: lgMatch.id, toPlayerName: lgMatch.name, resolvedVia: "playerLink", linkedUsername: lgMatch.username });
+    const from = { fromPlayerId: sp.playerId, fromPlayerName: sp.player.name };
+    const entry = entries.get(sp.playerId);
+    if (!entry) {
+      const clash = clashes.get(sp.playerId);
+      unresolved.push({
+        ...from,
+        clash: clash
+          ? {
+              toPlayerId: clash.player.id,
+              toPlayerName: clash.player.name,
+              alreadyPresent: clash.alreadyPresent,
+              alsoMatchedNames: clash.alsoMatched.flatMap((id) => fromNames.get(id) ?? []),
+            }
+          : null,
+      });
       continue;
     }
-
-    const eqMatch = equivalenceMap.get(fromPlayerId);
-    if (eqMatch) {
-      resolved.push({ fromPlayerId, fromPlayerName, toPlayerId: eqMatch.id, toPlayerName: eqMatch.name, resolvedVia: "equivalence", linkedUsername: null });
-      continue;
-    }
-
-    unresolved.push({ fromPlayerId, fromPlayerName });
+    resolved.push({
+      ...from,
+      toPlayerId: entry.player.id,
+      toPlayerName: entry.player.name,
+      resolvedVia: entry.via,
+      linkedUsername: entry.via === "playerLink" ? entry.player.username : null,
+    });
   }
 
-  return { resolved, unresolved };
+  return { recorderPlayerId, resolved, unresolved };
+}
+
+/** One entry of a Session as stored, with the recorder's Player. */
+interface SessionEntry {
+  id: number;
+  playerId: number;
+  buyIn: number | null;
+  cashOut: number | null;
+  profit: number | null;
+  player: { name: string };
+}
+
+/** The entries of a Shared Session as its user sees them, their own among them as `isMe`. */
+export function toAcceptedSessionPlayers(
+  entries: SessionEntry[],
+  ownSessionPlayerId: number,
+  { resolved, unresolved }: ResolutionResult,
+): AcceptedSessionPlayer[] {
+  const resolvedByPlayer = new Map(resolved.map((r) => [r.fromPlayerId, r]));
+  const clashes = new Map(unresolved.map((u) => [u.fromPlayerId, u.clash]));
+
+  return entries.map((entry) => {
+    const player = resolvedByPlayer.get(entry.playerId);
+    return {
+      fromPlayerId: entry.playerId,
+      fromPlayerName: entry.player.name,
+      toPlayerId: player?.toPlayerId ?? null,
+      toPlayerName: player?.toPlayerName ?? null,
+      buyIn: entry.buyIn,
+      cashOut: entry.cashOut,
+      profit: entry.profit,
+      isMe: entry.id === ownSessionPlayerId,
+      resolvedVia: player?.resolvedVia ?? null,
+      linkedUsername: player?.linkedUsername ?? null,
+      clash: clashes.get(entry.playerId) ?? null,
+    };
+  });
 }
